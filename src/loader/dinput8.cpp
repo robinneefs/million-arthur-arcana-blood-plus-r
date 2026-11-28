@@ -8,6 +8,7 @@
 // environment variable ARCANA_PLUSR_DIR to its own folder (where arcana_rollback.dll,
 // rollback.ini and the logs live). Started from Steam directly, the variable is missing and
 // the game runs as usual, untouched. Holding Shift while it starts also skips the mod.
+// Build 139: on Linux, a fresh launch note from our Linux launcher does the same job (FromLaunchNote).
 // Nothing is injected from outside and no game file is changed. The launcher puts this file
 // back after a game reinstall; uninstalling the mod removes it.
 // What happened goes to loader_log.txt in the launcher's folder.
@@ -75,6 +76,7 @@ LPCVOID WINAPI P_GetdfDIJoystick() {
 static DWORD WINAPI LoadMod(LPVOID) {
     wchar_t dll[MAX_PATH];
     _snwprintf(dll, MAX_PATH, L"%lsarcana_rollback.dll", g_dir);
+    if (g_noteAge >= 0) Note("started by the launch note (%d s old)", g_noteAge);   // build 139
     if (GetAsyncKeyState(VK_SHIFT) & 0x8000) { Note("Shift held: the game starts without the mod"); return 0; }
     if (GetFileAttributesW(dll) == INVALID_FILE_ATTRIBUTES) { Note("arcana_rollback.dll is missing: the game starts without the mod"); return 0; }
     HMODULE m = LoadLibraryW(dll);
@@ -83,11 +85,52 @@ static DWORD WINAPI LoadMod(LPVOID) {
     return 0;
 }
 
+// Build 139 (Linux launcher test): on Linux the game must be started through Steam (Proton), so
+// our launcher can't hand it ARCANA_PLUSR_DIR. Instead it writes a launch note,
+// plusr_launch.txt, into the game's folder (first line: the mod folder, a Windows path such as
+// Z:\home\...\) and then asks Steam to start the game. A note younger than kNoteMaxAge seconds
+// means "start with the mod"; it is deleted at once, so the next start from Steam is the plain
+// game again. An older note is left over from a start that never happened: deleted, ignored.
+static const ULONGLONG kNoteMaxAge = 120;
+static int g_noteAge = -1;      // seconds, for the log; -1 = the mod folder came from ARCANA_PLUSR_DIR
+static DWORD FromLaunchNote() {
+    wchar_t note[MAX_PATH];
+    DWORD n = GetModuleFileNameW(nullptr, note, MAX_PATH);
+    if (!n || n >= MAX_PATH) return 0;
+    wchar_t* slash = wcsrchr(note, L'\\');
+    if (!slash || (slash - note) + 20 >= MAX_PATH) return 0;
+    wcscpy(slash + 1, L"plusr_launch.txt");
+    HANDLE h = CreateFileW(note, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    FILETIME written{}, now{};
+    GetFileTime(h, nullptr, nullptr, &written);
+    GetSystemTimeAsFileTime(&now);
+    char buf[MAX_PATH * 3] = {};
+    DWORD got = 0;
+    ReadFile(h, buf, sizeof buf - 1, &got, nullptr);
+    CloseHandle(h);
+    DeleteFileW(note);
+    ULONGLONG w = ((ULONGLONG)written.dwHighDateTime << 32) | written.dwLowDateTime;
+    ULONGLONG t = ((ULONGLONG)now.dwHighDateTime << 32) | now.dwLowDateTime;
+    ULONGLONG age = t > w ? (t - w) / 10000000ULL : 0;
+    if (age > kNoteMaxAge) return 0;
+    buf[got] = 0;
+    char* end = buf;                                   // first line only
+    while (*end && *end != '\r' && *end != '\n') end++;
+    *end = 0;
+    if (!buf[0]) return 0;
+    DWORD len = (DWORD)MultiByteToWideChar(CP_UTF8, 0, buf, -1, g_dir, MAX_PATH - 2);
+    if (!len) return 0;
+    g_noteAge = (int)age;
+    return len - 1;                                    // without the closing 0
+}
+
 BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH) {
         g_self = self;
         DisableThreadLibraryCalls(self);
         DWORD n = GetEnvironmentVariableW(L"ARCANA_PLUSR_DIR", g_dir, MAX_PATH - 2);
+        if (!n || n >= MAX_PATH - 2) n = FromLaunchNote();  // build 139: the Linux launcher's note
         if (!n || n >= MAX_PATH - 2) return TRUE;           // not started by our launcher: DirectInput only
         if (g_dir[n - 1] != L'\\') { g_dir[n] = L'\\'; g_dir[n + 1] = 0; }
         SetEnvironmentVariableW(L"ARCANA_PLUSR_DIR", nullptr);   // programs the game starts don't get it
