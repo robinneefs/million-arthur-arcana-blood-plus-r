@@ -82,6 +82,7 @@ static struct {
     SuList L[SU_NLIST];
     int step = 3;                   // 0 character, 1 colour, 2 Support Knights, 3 summary
     bool fromSum = false;           // the step was opened from the summary: A goes back there
+    int from = 0;                   // build 148: MM.screen My setup was opened from (0 main menu, 1 room)
     int sumRow = 0;                 // summary: 0 character 1 colour 2 knights 3 stage 4 input delay
     int charCur = 2;
     int presetCur = 0;              // Support Knights step: row (n = "new preset")
@@ -258,6 +259,22 @@ static void SuApply() {
 static float SuTW(ImFont* f, float px, const char* s) {
     if (!f) f = ImGui::GetFont();
     return f->CalcTextSizeA(CV(px * MmEm(f)), FLT_MAX, 0.0f, s).x / g_cv;
+}
+// build 148: a character name that fits in w: first smaller (down to minPx); if it still doesn't
+// fit, without its "Otherworldly" title ("Otherworldly Koume Sakiyama" -> "Koume Sakiyama"),
+// and only then cut short with "...". px returns the size to draw it at.
+static std::string SuFitName(ImFont* f, float maxPx, float minPx, const char* nm, float w, float& px) {
+    std::string s = nm;
+    w -= 4;   // a little air before whatever comes next
+    for (int pass = 0; pass < 2; pass++) {
+        for (px = maxPx; px > minPx && SuTW(f, px, s.c_str()) > w; px -= 1) {}
+        if (SuTW(f, px, s.c_str()) <= w) return s;
+        if (pass == 0 && !s.compare(0, 13, "Otherworldly ")) s = s.substr(13);
+        else break;
+    }
+    while (s.size() > 3 && SuTW(f, px, (s + "...").c_str()) > w) s.pop_back();
+    while (!s.empty() && s.back() == ' ') s.pop_back();
+    return s + "...";
 }
 static void SuTex(ImDrawList* dl, void* tex, float x, float y, float w, float h, ImVec2 uv0 = ImVec2(0, 0), ImVec2 uv1 = ImVec2(1, 1), ImU32 col = IM_COL32_WHITE) {
     if (tex) dl->AddImage((ImTextureID)tex, CP(x, y), CP(x + w, y + h), uv0, uv1, col);
@@ -471,7 +488,9 @@ static void SuLeave() {
     if (SU.dirty) SuSave();
     SuApply();
     MM_SND |= 4;
-    MmGoMenu();
+    // build 148: back to where My setup was opened from (the room, or the main menu)
+    if (SU.from == 1) { MM.screen = 1; MM.roomT = -1; MM.quietFrame = ImGui::GetFrameCount(); }
+    else MmGoMenu();
 }
 static void SuGoSummary() {
     if (!SU.done) { SU.done = true; SU.dirty = true; }
@@ -493,15 +512,9 @@ static void SuNext() {   // A on a step: on to the next one (or back to the summ
     SU.step = s;
     if (s == 2) SU.presetCur = SuCurList().inUse;
 }
-static void SuBack() {   // B on a step
+static void SuBack() {   // B on a step: build 148: always back to the summary
     MM_SND |= 4;
-    if (SU.fromSum || SU.done) {
-        if (SU.step == 0 || SU.fromSum) { SuGoSummary(); return; }
-    }
-    if (SU.step == 0) { SuLeave(); return; }
-    int s = SU.step - 1;
-    if (s == 1 && SU.chara == SU_RANDOM) s = 0;
-    SU.step = s;
+    SuGoSummary();
 }
 
 // ---- shared page parts ----
@@ -668,7 +681,7 @@ static void MmSetupFrame() {
 
     ImDrawList* dl = MmPageBegin("##setup", T.tm, T.pulse);
     auto ease = [&](float s, float l) { return MmEase(T, s, l); };
-    MmPageTitle(dl, "MAIN MENU", "MY SETUP", ease(0.0f, 0.5f));
+    MmPageTitle(dl, SU.from == 1 ? "ROOM" : "MAIN MENU", "MY SETUP", ease(0.0f, 0.5f));
     SuStepBar(dl, SU.step, ease(0.05f, 0.5f));
     bool mouseOk = click && SU.rename < 0;
     const char* chName = SU.chara == SU_RANDOM ? "Random character" : SU_CHARS[SU.chara];
@@ -1016,8 +1029,8 @@ static void SuPanel(ImDrawList* dl, float x0, float y0, float x1, float in) {
     float tx = L + 80, tw = x1 - 24 - tx;
     const char* nm = rnd ? "Random" : SU_CHARS[SU.chara];
     float px = 27;
-    while (px > 16 && SuTW(g_fUiBold, px, nm) > tw) px -= 1;
-    MmText(dl, g_fUiBold, px, tx, y0 + 78, MmC(P.text, in), nm);
+    std::string fit = SuFitName(g_fUiBold, 27, 18, nm, tw, px);   // build 148: long names no longer run past the card
+    MmText(dl, g_fUiBold, px, tx, y0 + 78, MmC(P.text, in), fit.c_str());
     dl->AddRectFilled(CP(tx, y0 + 96), CP(tx + 24, y0 + 120), MmC(P.bgTop, in), CV(3));
     if (!rnd) SuHead(dl, SU.chara, SuColor(), tx, y0 + 96, 24, 24, white);
     dl->AddRect(CP(tx, y0 + 96), CP(tx + 24, y0 + 120), MmRGBA(255, 210, 110, in), CV(3), 0, CV(1.5f));
@@ -1078,8 +1091,8 @@ static void SuRoomPanel(ImDrawList* dl, float x0, float y0, float x1, float y1, 
     float tx = x + 74, tw = sx[0] + w[0] - tx;
     const char* nm = rnd ? "Random" : SU_CHARS[SU.chara];
     float px = 25;
-    while (px > 16 && g_fUiBold->CalcTextSizeA(CV(px * MmEm(g_fUiBold)), FLT_MAX, 0.0f, nm).x / g_cv > tw) px -= 1;
-    MmText(dl, g_fUiBold, px, tx, NY, MmC(P.text, in), nm);
+    std::string fit = SuFitName(g_fUiBold, 25, 18, nm, tw, px);   // build 148: long names stay in their column
+    MmText(dl, g_fUiBold, px, tx, NY, MmC(P.text, in), fit.c_str());
     dl->AddRectFilled(CP(tx, y0 + 84), CP(tx + 22, y0 + 106), MmC(P.bgTop, in), CV(3));
     if (!rnd) SuHead(dl, SU.chara, SuColor(), tx, y0 + 84, 22, 22, white);
     dl->AddRect(CP(tx, y0 + 84), CP(tx + 22, y0 + 106), MmRGBA(255, 210, 110, in), CV(3), 0, CV(1.5f));
@@ -1111,10 +1124,12 @@ static void SuRoomPanel(ImDrawList* dl, float x0, float y0, float x1, float y1, 
     MmPadButton(dl, cx - 18, cy - 30, 'Y', MmRGBA(210, 170, 20, in));
     MmText(dl, g_fMenu, 10, cx, cy + 24, MmC(P.text, in), "EDIT", 1);
 }
-// open My setup (main menu / room): the summary once the steps were walked through, else step 1
+// open My setup (main menu / room): build 148: always on the summary (A on a line opens
+// that step, B there comes back), and B on the summary goes back to where it was opened from
 static void SuOpen() {
     SuLoad();
-    SU.step = SU.done ? 3 : 0;
+    SU.from = MM.screen;
+    SU.step = 3;
     SU.fromSum = false; SU.sumRow = 0;
     SU.pick = -1; SU.rename = -1; SU.delArm = -1;
     SU.charCur = SU.chara == SU_RANDOM ? SU_NCHAR : SU.chara;

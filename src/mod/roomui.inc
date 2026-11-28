@@ -908,13 +908,8 @@ static void MmRoomFrame() {
     }
 
     // ---- bottom centre: my match settings (My setup; Y edits it) ----
-    {
-        float in = ease(0.4f, 0.5f), oy = (1 - in) * 30;
-        float x0 = TX0, x1 = TX0 + 2 * TW + GAP, y0 = 908 + oy, y1 = 1036 + oy;
-        MmSection(dl, x0, y0, x1, y1, "MY MATCH SETTINGS", in);
-        SuRoomPanel(dl, x0, y0, x1, y1, in);
-        if (MmClicked(x0, y0, x1, y1)) { MM_SND |= 2; SuOpen(); MmPageEnd(dl); return; }
-    }
+    // build 148: drawn further down, after the active-area frame, so the frame and the dimming
+    // never cross it
 
     // ---- right: room chat + buttons ----
     const float RX0 = 1450, RX1 = 1870;   // build 120h: as wide as the left panels, same 30 px gap to the tables
@@ -1023,6 +1018,18 @@ static void MmRoomFrame() {
             if (z < 2) { MmText(dl, g_fMenu, 13, x + gap / 2, cy, MmC(P.faint), "\xC2\xB7", 1); x += gap; }
         }
         x += 18; pill(x, "RB");
+    }
+
+    // ---- bottom centre: my match settings (My setup; Y edits it) ----
+    // build 148: on top of the active-area frame and dimming, with the main menu card's and the
+    // sticker picker's ribbon title; the contents sit 8 px lower to clear the ribbon
+    {
+        float in = ease(0.4f, 0.5f), oy = (1 - in) * 30;
+        float x0 = TX0, x1 = TX0 + 2 * TW + GAP, y0 = 908 + oy, y1 = 1036 + oy;
+        MmFieldBox(dl, x0, y0, x1, y1, nullptr, MmC(P.panel, 0.92f * in), in);
+        MmStickerTitle(dl, (x0 + x1) / 2, y0, "MY MATCH SETTINGS", in);
+        SuRoomPanel(dl, x0, y0 + 8, x1, y1, in);
+        if (MmClicked(x0, y0 - 20, x1, y1)) { MM_SND |= 2; SuOpen(); MmPageEnd(dl); return; }
     }
 
     // ---- build 127: the sticker picker, above the chat field ----
