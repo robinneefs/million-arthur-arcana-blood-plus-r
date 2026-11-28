@@ -580,4 +580,5 @@ static void NetFightSummary() {
         g_pingFight.AvgMs(), g_pingFight.MinMs(), g_pingFight.MaxMs(), g_pingFight.LostPct(), g_rbRollbacks, g_rbMaxDepth, g_rbResim, g_rbStalls,
         RC.compared, RC.differed, RC.first != RB_NONE ? " (first at frame " : "", RC.first != RB_NONE ? (std::to_string(RC.first) + ")").c_str() : "", RC.skipped);
     g_pingFight = PingWin();
+    LogMemoryUse("after the match");   // build 133
 }

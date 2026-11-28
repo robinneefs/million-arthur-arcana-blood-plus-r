@@ -65,7 +65,8 @@ reset_stage_timers=1
 ; and the next session starts with it in the fight state (0 = neither read nor write the file)
 memory_list=1
 ; build 82: the big heap blocks left out of the saved state are made read-only during a fight to log who writes them
-big_block_watch=1
+; (build 138: off by default; Windows itself can't write into those read-only pages and closed the game, C0020043)
+big_block_watch=0
 ; build 83: heap blocks over watch_block_max_kb up to this size are watched page by page (a written page joins the state)
 watch_big_block_max_kb=32768
 ; build 84: up to 3 addresses (hex) the CPU watches for writes during a fight; the log lists which game code wrote them

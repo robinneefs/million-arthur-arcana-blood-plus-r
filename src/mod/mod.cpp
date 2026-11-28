@@ -58,6 +58,7 @@
 #include <shlobj.h>
 #include <shellapi.h>
 #include <tlhelp32.h>
+#include <psapi.h>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -74,6 +75,26 @@
 #include "transport.h"
 #include <cstdarg>
 #include <cstddef>
+
+// Build 133: memory use of the game process (after every match and at a crash). A 32-bit
+// game has at most 4 GB of addresses; the largest free piece says how big an allocation can still be.
+static void LogMemoryUse(const char* why) {
+    PROCESS_MEMORY_COUNTERS_EX pc{};
+    pc.cb = sizeof pc;
+    K32GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&pc, sizeof pc);
+    uint64_t freeTotal = 0, largest = 0, reserved = 0;
+    MEMORY_BASIC_INFORMATION mi;
+    for (uintptr_t a = 0x10000; a < 0xFFFF0000u && VirtualQuery((void*)a, &mi, sizeof mi); ) {
+        uintptr_t next = (uintptr_t)mi.BaseAddress + mi.RegionSize;
+        if (mi.State == MEM_FREE) { freeTotal += mi.RegionSize; if (mi.RegionSize > largest) largest = mi.RegionSize; }
+        else if (mi.State == MEM_RESERVE) reserved += mi.RegionSize;
+        if (next <= a) break;
+        a = next;
+    }
+    util::Log("memory (%s): in use %.1f MB (private %.1f MB, peak %.1f MB), addresses free %.1f MB (largest piece %.1f MB), reserved %.1f MB, handles %lu",
+        why, pc.WorkingSetSize / 1048576.0, pc.PrivateUsage / 1048576.0, pc.PeakWorkingSetSize / 1048576.0,
+        freeTotal / 1048576.0, largest / 1048576.0, reserved / 1048576.0, [] { DWORD n = 0; GetProcessHandleCount(GetCurrentProcess(), &n); return n; }());
+}
 
 using util::Log;
 
@@ -131,7 +152,7 @@ struct Settings {
     int resetTimers = 1;         // build 80: reset stage timers at fight start (online)
     int watchBigMaxKB = 32768;   // build 83: blocks over watch_block_max_kb up to this are watched page by page
     uint32_t hwWatch[3] = {}; // build 84: addresses for the CPU write watch (ini hw_watch)
-    int bigWatch = 1;            // build 82: watch writes into left-out big blocks
+    int bigWatch = 0;            // build 82: watch writes into left-out big blocks (build 133: off by default; Windows can't write into read-only pages, see CrashLogger)
     int memList = 1;             // build 81: rollback_memlist.txt: use it at fight start, add what the memory watch finds
     int devTools = 0;            // build 106: [dev] tools=1 turns on the test keys F4-F11 (off for players)
 };
@@ -172,7 +193,7 @@ static void LoadSettings() {
         g_cfg.ownSeedN = 0;
         g_cfg.resetTimers = GetPrivateProfileIntW(L"rollback", L"reset_stage_timers", 1, ini);
         g_cfg.memList = GetPrivateProfileIntW(L"rollback", L"memory_list", 1, ini);
-        g_cfg.bigWatch = GetPrivateProfileIntW(L"rollback", L"big_block_watch", 1, ini);
+        g_cfg.bigWatch = GetPrivateProfileIntW(L"rollback", L"big_block_watch", 0, ini);
         g_cfg.watchBigMaxKB = GetPrivateProfileIntW(L"rollback", L"watch_big_block_max_kb", 32768, ini);
         {
             wchar_t hw[128];
@@ -450,10 +471,17 @@ static uint32_t g_ownSeedCalls = 0, g_ownSeedFightCalls = 0, g_ownSeedLogs = 0;
 static bool g_codeDumped = false;
 static uint32_t RtFrame();
 static void CodeDumpRange(FILE* f, uint32_t a, uint32_t len) {
-    if (a < 0x00401000) a = 0x00401000;
-    if (a + len > 0x0065C000) len = 0x0065C000 - a;
     MEMORY_BASIC_INFORMATION mbi;
+    if (a < 0x0065C000) {                       // game code
+        if (a < 0x00401000) a = 0x00401000;
+        if (a + len > 0x0065C000) len = 0x0065C000 - a;
+    }
     if (!VirtualQuery((void*)a, &mbi, sizeof mbi) || mbi.State != MEM_COMMIT) return;
+    // build 133: code outside the game (a Windows DLL): stay inside this readable region
+    // (the old clamp made len wrap around and only 4 KB reached the file)
+    uint32_t regEnd = (uint32_t)mbi.BaseAddress + (uint32_t)mbi.RegionSize;
+    if (a + len > regEnd || a + len < a) len = regEnd - a;
+    if (!len || (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD))) return;
     uint32_t hdr[2] = {a, len};
     fwrite(hdr, 4, 2, f); fwrite((void*)a, 1, len, f);
 }
@@ -5315,6 +5343,43 @@ static void CrashCodeDump(CONTEXT* c) {
     fclose(f);
     Log("    crash: wrote rollback_crashcode.bin (code around the crash point and %d callers)", nd - 1);
 }
+// Build 133: is this address on a page our mod made read-only? Windows itself (the kernel, or a
+// system DLL that checks the answer of a system call) cannot write there and does not come
+// through our exception handlers: build 129 friend test, RPCRT4 closed the game with C0020043
+// after a C0000005 answer. No locks here: the crashing thread may hold one; the lists are only read.
+static const char* OurPageKind(uint32_t a) {
+    uint32_t pg = a & ~0xFFFu;
+    if (a < 0x10000) return nullptr;
+    if (BigArmed(pg)) return "big-block watch";
+    if (dt::active.load() && !dt::pages.empty()) { int i = DtFind(pg); if (i >= 0 && i < (int)dt::armed.size() && dt::armed[i]) return "changed-memory tracking"; }
+    if (HSet* h = g_hset.load()) { int i = HFind(h, pg); if (i >= 0 && h->armed[i].load()) return "memory watch"; }
+    if (WSet* w = g_wset.load()) { if (WFindPage(w, pg) >= 0 && g_wArm.load()) return "writer profile"; }
+    MEMORY_BASIC_INFORMATION mi{};
+    if (VirtualQuery((void*)pg, &mi, sizeof mi) && mi.State == MEM_COMMIT && mi.Type == MEM_PRIVATE && (mi.Protect & 0xFF) == PAGE_READONLY)
+        return "read-only heap page (not in our lists)";
+    return nullptr;
+}
+static void LogOurPages(EXCEPTION_POINTERS* e, char* rep, size_t repN) {
+    CONTEXT* c = e->ContextRecord;
+    struct { const char* n; uint32_t v; } regs[] = {
+        {"eax", c->Eax}, {"ebx", c->Ebx}, {"ecx", c->Ecx}, {"edx", c->Edx}, {"esi", c->Esi}, {"edi", c->Edi}, {"ebp", c->Ebp}};
+    char buf[900]; int n = 0, hits = 0;
+    buf[0] = 0;
+    for (auto& r : regs) if (const char* k = OurPageKind(r.v)) { n += snprintf(buf + n, sizeof buf - n, " %s=%08X (%s)", r.n, r.v, k); hits++; }
+    for (DWORD i = 0; i < e->ExceptionRecord->NumberParameters && i < 4; i++) {
+        uint32_t v = (uint32_t)e->ExceptionRecord->ExceptionInformation[i];
+        if (const char* k = OurPageKind(v)) { n += snprintf(buf + n, sizeof buf - n, " param%lu=%08X (%s)", i, v, k); hits++; }
+    }
+    uint32_t* sp = reinterpret_cast<uint32_t*>(c->Esp);
+    for (int i = 0; i < 1024 && hits < 12 && n < (int)sizeof buf - 80; i++) {
+        uint32_t v;
+        if (!ReadProcessMemory(GetCurrentProcess(), sp + i, &v, 4, nullptr)) break;
+        if (const char* k = OurPageKind(v)) { n += snprintf(buf + n, sizeof buf - n, " [esp+%X]=%08X (%s)", i * 4, v, k); hits++; }
+    }
+    if (hits) Log("    pointers to pages our mod made read-only:%s", buf);
+    else Log("    no register or stack value points to a page our mod made read-only");
+    if (rep) snprintf(rep, repN, "%s", hits ? buf : " none");
+}
 static LONG CALLBACK CrashLogger(EXCEPTION_POINTERS* e) {
     DWORD code = e->ExceptionRecord->ExceptionCode;
     // Serious errors (0xC...), e.g. access violation, heap corruption.
@@ -5348,6 +5413,27 @@ static LONG CALLBACK CrashLogger(EXCEPTION_POINTERS* e) {
                 if (v >= 0x401000 && v < 0x65C000) { sprintf(buf + strlen(buf), " %08X", v); n++; }
             }
             Log("    stack code addresses:%s", buf);
+            char ours[900] = "";
+            LogOurPages(e, ours, sizeof ours);           // build 133
+            // Build 133: errors Windows ends the game for on the spot (our crash report filter never
+            // runs for them): RPC internal error, heap corruption, fail-fast. Write the report now.
+            if (code == 0xC0020043 || code == 0xC0000374 || code == 0xC0000602 || code == 0xC0000409) {
+                char where[160], text[2048];
+                DescribeAddr((uint32_t)e->ExceptionRecord->ExceptionAddress, where, sizeof where);
+                snprintf(text, sizeof text,
+                    "mod %s (build %u), game frame %u, mode %d, step %d\n"
+                    "exception 0x%08lX at %s (thread %lu, game thread %lu); Windows closes the game for this one\n"
+                    "parameters %08X %08X\n"
+                    "eax=%08lX ecx=%08lX edx=%08lX ebx=%08lX esi=%08lX edi=%08lX ebp=%08lX esp=%08lX\n"
+                    "pointers to our read-only pages:%s",
+                    MOD_VERSION, MOD_BUILD, g_frame, (int)g_mode, g_stage, code, where, GetCurrentThreadId(), (unsigned long)g_gameTid,
+                    e->ExceptionRecord->NumberParameters > 0 ? (uint32_t)e->ExceptionRecord->ExceptionInformation[0] : 0,
+                    e->ExceptionRecord->NumberParameters > 1 ? (uint32_t)e->ExceptionRecord->ExceptionInformation[1] : 0,
+                    c->Eax, c->Ecx, c->Edx, c->Ebx, c->Esi, c->Edi, c->Ebp, c->Esp, ours);
+                Log("CRASH (Windows ends the game: 0x%08lX at %s): writing a crash report file", code, where);
+                LogMemoryUse("at the crash");
+                util::WriteCrashReport(text);
+            }
             if (logged.load() == 1) CrashCodeDump(c);   // build 84
             if (logged.load() == 1 && code == EXCEPTION_ACCESS_VIOLATION) CrashDiag(e);   // build 72
         }
@@ -5673,6 +5759,7 @@ static bool Install() {
               HookSaveWrite() && HookTimers();
     if (ok) boot::Install();         // build 61 (optional: the rest works without it)
     if (ok) HookP2PRequest();        // build 129 (optional)
+    LogMemoryUse("at the start");   // build 133
     Log(ok ? "Hooks installed. Hotkeys: F9 profile, F10 sync test, F11 depth, F8 automatic full test, F7 rollback test with fake lag, F4 connect / disconnect (online), F5 pick a Steam friend." : "Failed to install hooks!");
     SetStatus(ok ? "ready (F9 profile, F10 sync test, F11 depth)" : "hook install failed");
     return ok;

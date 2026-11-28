@@ -91,7 +91,7 @@ static DWORD WINAPI Worker(void*) {
         do {
             if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
             const wchar_t* ext = wcsrchr(fd.cFileName, L'.');
-            bool bin = ext && !_wcsicmp(ext, L".bin") && !_wcsnicmp(fd.cFileName, L"desync_", 7);   // build 121: memory snapshots
+            bool bin = ext && !_wcsicmp(ext, L".bin") && (!_wcsnicmp(fd.cFileName, L"desync_", 7) || !_wcsicmp(fd.cFileName, L"rollback_crashcode.bin"));   // build 121: memory snapshots; build 133: crash code
             if (!ext || (!bin && _wcsicmp(ext, L".txt") && _wcsicmp(ext, L".log") && _wcsicmp(ext, L".ini"))) continue;
             wchar_t path[MAX_PATH];
             _snwprintf(path, MAX_PATH, L"%ls%ls", util::ModDir(), fd.cFileName);
