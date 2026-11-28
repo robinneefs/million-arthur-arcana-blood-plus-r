@@ -4,6 +4,8 @@
 #include <windows.h>
 #include <cstdio>
 #include <cstring>
+#include <cwchar>
+#include <cwctype>
 #include <vector>
 #include "transport.h"
 #include "util.h"
@@ -118,10 +120,26 @@ typedef int(__cdecl* GetH_t)();
 static void* g_client = nullptr;
 static void* g_friends = nullptr;
 static void* g_netw = nullptr;
-static uint32_t g_scLo = 0, g_scHi = 0;     // steamclient.dll address range
+// Address ranges of the Steam client module(s). On Windows that is
+// steamclient.dll; under Proton the interfaces live in Proton's bridge
+// lsteamclient.dll (build 135), so both count.
+struct ScRange { uint32_t lo, hi; };
+static ScRange g_sc[4];
+static int g_scN = 0;
 static const int kChannel = 7;              // the game itself uses channel 0
 
-static bool InSteamClient(uint32_t a) { return a >= g_scLo && a < g_scHi; }
+static void AddScRange(HMODULE m) {
+    if (!m || g_scN >= 4) return;
+    auto* dos = (IMAGE_DOS_HEADER*)m;
+    auto* nth = (IMAGE_NT_HEADERS*)((uint8_t*)m + dos->e_lfanew);
+    uint32_t lo = (uint32_t)m, hi = lo + nth->OptionalHeader.SizeOfImage;
+    for (int i = 0; i < g_scN; i++) if (g_sc[i].lo == lo) return;
+    g_sc[g_scN++] = {lo, hi};
+}
+static bool InSteamClient(uint32_t a) {
+    for (int i = 0; i < g_scN; i++) if (a >= g_sc[i].lo && a < g_sc[i].hi) return true;
+    return false;
+}
 static bool VtOk(void* obj, int entries) {
     if (!obj) return false;
     uint32_t vt = *(uint32_t*)obj;
@@ -129,31 +147,61 @@ static bool VtOk(void* obj, int entries) {
     for (int i = 0; i < entries; i++) if (!InSteamClient(((uint32_t*)vt)[i])) return false;
     return true;
 }
+// The module an address belongs to, or null (only for image memory).
+static HMODULE ModuleOf(uint32_t a, wchar_t* name, int nameLen) {
+    MEMORY_BASIC_INFORMATION mi{};
+    name[0] = 0;
+    if (!VirtualQuery((void*)a, &mi, sizeof mi) || mi.Type != MEM_IMAGE) return nullptr;
+    HMODULE m = (HMODULE)mi.AllocationBase;
+    if (!GetModuleFileNameW(m, name, nameLen)) name[0] = 0;
+    return m;
+}
+// If the interface's table lives in another module named *steamclient*
+// (Proton's lsteamclient.dll), accept that module too.
+static bool VtOkOrLearn(void* obj, int entries, const char* what) {
+    if (VtOk(obj, entries)) return true;
+    if (!obj) { Log("net: %s: null interface", what); return false; }
+    uint32_t vt = 0;
+    MEMORY_BASIC_INFORMATION mi{};
+    if (VirtualQuery(obj, &mi, sizeof mi) && mi.State == MEM_COMMIT) vt = *(uint32_t*)obj;
+    wchar_t nm[MAX_PATH];
+    HMODULE m = vt ? ModuleOf(vt, nm, MAX_PATH) : nullptr;
+    char nm8[MAX_PATH];
+    WideCharToMultiByte(CP_UTF8, 0, nm, -1, nm8, sizeof nm8, nullptr, nullptr);
+    const wchar_t* base = wcsrchr(nm, L'\\');
+    base = base ? base + 1 : nm;
+    wchar_t low[MAX_PATH];
+    int i = 0;
+    for (; base[i] && i < MAX_PATH - 1; i++) low[i] = towlower(base[i]);
+    low[i] = 0;
+    bool steamish = m && wcsstr(low, L"steamclient");
+    Log("net: %s table %08X in %s%s", what, vt, nm8[0] ? nm8 : "(no module)", steamish ? " - accepting" : "");
+    if (!steamish) return false;
+    AddScRange(m);
+    return VtOk(obj, entries);
+}
 template <typename F> static F Vf(void* obj, int i) { return (F)((void**)*(void***)obj)[i]; }
 
 bool SteamOpen(char* err, int errLen) {
     if (g_netw) return true;
     HMODULE api = GetModuleHandleW(L"steam_api.dll");
     HMODULE sc = GetModuleHandleW(L"steamclient.dll");
-    if (!api || !sc) { snprintf(err, errLen, "Steam is not loaded in the game"); return false; }
-    {
-        auto* dos = (IMAGE_DOS_HEADER*)sc;
-        auto* nth = (IMAGE_NT_HEADERS*)((uint8_t*)sc + dos->e_lfanew);
-        g_scLo = (uint32_t)sc;
-        g_scHi = g_scLo + nth->OptionalHeader.SizeOfImage;
-    }
+    HMODULE lsc = GetModuleHandleW(L"lsteamclient.dll");    // Proton's bridge
+    if (!api || (!sc && !lsc)) { snprintf(err, errLen, "Steam is not loaded in the game"); return false; }
+    AddScRange(sc);
+    AddScRange(lsc);
     auto ci = (CreateInterface_t)GetProcAddress(api, "SteamInternal_CreateInterface");
     auto gu = (GetH_t)GetProcAddress(api, "SteamAPI_GetHSteamUser");
     auto gp = (GetH_t)GetProcAddress(api, "SteamAPI_GetHSteamPipe");
     if (!ci || !gu || !gp) { snprintf(err, errLen, "steam_api.dll is a version we don't know"); return false; }
     g_client = ci("SteamClient017");
-    if (!VtOk(g_client, 17)) { snprintf(err, errLen, "SteamClient017 not available"); g_client = nullptr; return false; }
+    if (!VtOkOrLearn(g_client, 17, "SteamClient017")) { snprintf(err, errLen, "SteamClient017 not available"); g_client = nullptr; return false; }
     int hu = gu(), hp = gp();
     typedef void*(TC * GetI_t)(void*, int, int, const char*);
     void* f = Vf<GetI_t>(g_client, 8)(g_client, hu, hp, "SteamFriends015");
     void* n = Vf<GetI_t>(g_client, 16)(g_client, hu, hp, "SteamNetworking005");
-    if (!VtOk(f, 9)) { snprintf(err, errLen, "SteamFriends015 not available"); return false; }
-    if (!VtOk(n, 8)) { snprintf(err, errLen, "SteamNetworking005 not available"); return false; }
+    if (!VtOkOrLearn(f, 9, "SteamFriends015")) { snprintf(err, errLen, "SteamFriends015 not available"); return false; }
+    if (!VtOkOrLearn(n, 8, "SteamNetworking005")) { snprintf(err, errLen, "SteamNetworking005 not available"); return false; }
     g_friends = f;
     g_netw = n;
     Log("net: Steam interfaces found (friends %p, networking %p)", f, n);
