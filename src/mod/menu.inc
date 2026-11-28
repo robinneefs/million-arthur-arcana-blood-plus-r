@@ -312,6 +312,18 @@ static void MmActivate(int i) {
         if (now - askedAt > 3.0) { askedAt = now; MmNote("Press A again to close the game"); return; }
 #ifndef UI_HARNESS
         Log("ui: Quit picked on the main menu, closing the game");
+        {   // build 135e: clean quit. The game's own shutdown crashed on exit (Proton: XAudio2's
+            // sound thread and wined3d's drawing thread still running while the game tore down;
+            // issue #11 on Windows). We mark the run as closed normally (log lines are already on disk)
+            // and end the process at once (Steam drops us from a room by itself), so no thread runs into freed memory. [ui] quick_quit=0 = old way.
+            wchar_t ini[MAX_PATH];
+            _snwprintf(ini, MAX_PATH, L"%lsrollback.ini", util::ModDir());
+            if (GetPrivateProfileIntW(L"ui", L"quick_quit", 1, ini)) {
+                Log("ui: clean quit: ending the game process now");
+                util::MarkCleanExit();
+                TerminateProcess(GetCurrentProcess(), 0);
+            }
+        }
         if (g_uiHwnd) PostMessageW(g_uiHwnd, WM_CLOSE, 0, 0);
 #endif
         return;

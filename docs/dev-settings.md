@@ -104,6 +104,9 @@ clock_sync=1
 
 ; ---- Overlay ----
 [ui]
+; 1 = Quit on our main menu ends the game process straight away (build 135e: the game's own
+; shutdown crashed on exit, mostly under Proton). 0 = the game closes the old way.
+quick_quit=1
 ; Your controller: auto (build 114: the pad used in the menus, follows a switch) or a fixed slot 0-9
 controller=auto
 ; Build 72, for the boss-crash test only: 1 = the boss (Corrupted Iai Arthur) is back in the character list
