@@ -8,7 +8,12 @@
 // is kept), and start the new launcher. If anything fails, the old files go back.
 // Nothing downloaded is ever run except the launcher that replaced this one.
 //
-// rollback.ini [update]: check=0 turns it off; repo=owner/name and test_version=x.y.z are for testing.
+// rollback.ini [update]: check=0 turns it off; repo=owner/name and test_version=x.y.z are for testing;
+// build 144: api_url=<address of a release list> (for tests with a local fake release).
+//
+// Build 144, Linux: the release asset is the AppImage itself (plat::kUpdateAsset). The updater
+// downloads it, checks the SHA-256 and puts it in place of the running AppImage
+// (plat::InstallSelf); the new launcher copies its mod files into the mod folder when it starts.
 
 #include <map>
 
@@ -166,7 +171,10 @@ static void CheckThread() {
     Ver mine = ParseVer(!tv.empty() ? tv : std::string(MOD_VERSION));
     Say("Checking for a newer version...");
     std::string body;
-    if (!plat::HttpGet("https://api.github.com/repos/" + g_repo + "/releases?per_page=20", body, 6000, "application/vnd.github+json", nullptr)) {
+    std::string api = plat::IniStr(ini, "update", "api_url", "");
+    if (api.empty()) api = "https://api.github.com/repos/" + g_repo + "/releases?per_page=20";
+    else Say("  (test release list: %s)", api.c_str());
+    if (!plat::HttpGet(api, body, 6000, "application/vnd.github+json", nullptr)) {
         Say("  Could not reach GitHub.");
         g_state = S_OFFLINE;
         return;
@@ -184,7 +192,7 @@ static void CheckThread() {
         c.pretty = Pretty(c.tag);
         for (const J& a : r["assets"].a) {
             const std::string& n = a["name"].s;
-            if (EndsNoCase(n, "-files.tar")) {
+            if (EndsNoCase(n, plat::kUpdateAsset)) {   // Windows: "-files.tar"; Linux: the AppImage
                 c.tarUrl = a["browser_download_url"].s;
                 c.size = strtoull(a["size"].s.c_str(), nullptr, 10);
                 const std::string& d = a["digest"].s;          // "sha256:<hex>"
@@ -213,7 +221,7 @@ static void CheckThread() {
     Say("  %s is available.", best.pretty.c_str());
     g_lock.lock();
     g_rel = best;
-    g_canUpdate = !best.tarUrl.empty() && best.sha.size() == 64;
+    g_canUpdate = !best.tarUrl.empty() && best.sha.size() == 64 && plat::CanUpdateHere();   // build 144: Linux only from the AppImage
     g_lock.unlock();
     g_state = S_AVAILABLE;
 }
@@ -239,6 +247,16 @@ static void UpdateThread() {
     if (!plat::HttpGet(rel.tarUrl, tar, 30000, nullptr, OnProgress)) { Fail("The download stopped before it was complete."); return; }
     g_step = 1;
     if (!EqNoCase(plat::Sha256Hex(tar), rel.sha)) { Fail("The downloaded file is damaged (its checksum does not match)."); return; }
+    if (plat::kSelfUpdate) {   // build 144, Linux: the download is the new AppImage
+        std::string why, self = plat::InstallSelf(tar, why);
+        if (self.empty()) { Fail(why.c_str()); return; }
+        Say("  Updated to %s.", rel.pretty.c_str());
+        g_lock.lock();
+        g_restart = self;
+        g_lock.unlock();
+        g_state = S_UPDATED;
+        return;
+    }
     std::vector<TarFile> files;
     if (!ReadTar(tar, files)) { Fail("The download does not hold the mod's files."); return; }
     bool hasLauncher = false;

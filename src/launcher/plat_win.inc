@@ -10,6 +10,10 @@ namespace plat {
 static const char kSep = '\\';
 static const char* kLauncherFile = "Arcana Blood +R.exe";   // build 120i: the launcher's file name (updater)
 static const bool kNeedSteamForPlay = false;                  // Windows: the game itself asks for Steam
+static const char* kUpdateAsset = "-files.tar";               // the release asset the updater takes
+static const bool kSelfUpdate = false;                        // Windows: the tar is unpacked over our folder
+static bool CanUpdateHere() { return true; }
+static std::string InstallSelf(const std::string&, std::string& why) { why = "Not used on Windows."; return ""; }
 
 static std::wstring W(const std::string& s) {
     int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0);

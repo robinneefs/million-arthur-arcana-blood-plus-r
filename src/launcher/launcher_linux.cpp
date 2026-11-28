@@ -87,6 +87,10 @@ int main(int argc, char** argv) {
     Say("Arcana Blood +R launcher %s (build %d), Linux", MOD_VERSION, MOD_BUILD);
     Say("Mod folder: %s", g_ourDir.c_str());
     plat::SyncMod(resDir + "mod/", g_ourDir);   // build 142: the mod's DLLs and files into the mod folder
+    if (!plat::AppImagePath().empty()) {   // build 144: started from the AppImage (updates work); the last update's old copy goes
+        Say("AppImage: %s", plat::AppImagePath().c_str());
+        plat::Remove(plat::AppImagePath() + ".old");
+    }
     upd::g_dir = g_ourDir;
     upd::g_repo = plat::IniStr(g_ourDir + "rollback.ini", "update", "repo", "robinneefs/million-arthur-arcana-blood-plus-r");
     for (int i = 1; i < argc; i++) {

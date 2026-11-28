@@ -24,6 +24,8 @@ namespace plat {
 static const char kSep = '/';
 static const char* kLauncherFile = "Arcana Blood +R.AppImage";   // part 4: the AppImage replaces itself
 static const bool kNeedSteamForPlay = true;                      // Linux: the game is started through Steam
+static const char* kUpdateAsset = "-x86_64.AppImage";            // build 144: the release asset the updater takes
+static const bool kSelfUpdate = true;                            // build 144: the download replaces the AppImage
 
 // ---- log ----
 static FILE* g_log = nullptr;
@@ -478,6 +480,35 @@ static bool StartGame(const std::string& gameDir, const std::string& ourDir, std
     Say("Launch note written (%s); asking Steam to start the game.", win.c_str());
     SteamUrl("steam://rungameid/989550");
     return true;
+}
+
+// ---- build 144: updates replace the AppImage (the runtime tells us its path in $APPIMAGE) ----
+static std::string AppImagePath() { const char* a = getenv("APPIMAGE"); return a && *a ? std::string(a) : std::string(); }
+static bool CanUpdateHere() { return !AppImagePath().empty(); }
+// the new AppImage next to the old one, then renamed over it (Linux lets a running program's
+// file be replaced; this launcher keeps running from the old one until it restarts).
+// The old one stays as <name>.old until the next start. Returns the path to start, "" + why.
+static std::string InstallSelf(const std::string& data, std::string& why) {
+    std::string self = AppImagePath();
+    if (self.empty()) { why = "Updates install only into the AppImage. Get the new one from the GitHub page instead."; return ""; }
+    if (data.size() < 4 || data.compare(0, 4, "\x7f" "ELF") != 0) { why = "The download is not an AppImage."; return ""; }
+    std::string tmp = self + ".new";
+    if (!WriteAll(tmp, data.data(), data.size())) {
+        unlink(tmp.c_str());
+        why = "Could not save the new version next to the old one (is its folder writable?).";
+        Say("  Could not write %s (%s)", tmp.c_str(), strerror(errno));
+        return "";
+    }
+    chmod(tmp.c_str(), 0755);
+    Copy(self, self + ".old");
+    if (rename(tmp.c_str(), self.c_str()) != 0) {
+        unlink(tmp.c_str());
+        why = "Could not put the new version in place of the old one.";
+        Say("  Could not replace %s (%s)", self.c_str(), strerror(errno));
+        return "";
+    }
+    Say("  New AppImage in place: %s (the old one kept as .old until the next start).", self.c_str());
+    return self;
 }
 
 // the mod's files come with the launcher (the AppImage's mod/ folder): put them into our
