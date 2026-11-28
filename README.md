@@ -108,8 +108,9 @@ The game runs on Linux through Steam's Proton, and so does the mod. There is a L
 
 1. Download `ArcanaBlood-PlusR-x86_64.AppImage` from the [**Releases page**](../../releases/latest).
 2. Allow it to run: right click › Properties › *Allow executing file as program*, or `chmod +x ArcanaBlood-PlusR-x86_64.AppImage` in a terminal.
-3. If you have never started the game on this PC, start it once from Steam first and close it again, so Proton can set it up.
-4. Start the AppImage. **Steam has to be running**; if it isn't, the launcher shows a **Start Steam** button. Then press **Play**.
+3. **Use Proton 9.0 for the game:** in Steam, open the game's *Properties › Compatibility*, tick *Force the use of a specific Steam Play compatibility tool* and pick **Proton 9.0**. With Proton Experimental the game's memory grows in every fight (with or without the mod) until the game stutters, flickers and crashes; with Proton 9.0 it stays flat.
+4. If you have never started the game on this PC, start it once from Steam first and close it again, so Proton can set it up.
+5. Start the AppImage. **Steam has to be running**; if it isn't, the launcher shows a **Start Steam** button. Then press **Play**.
 
 On Play, the launcher puts its small `dinput8.dll` into the game's folder, tells Proton to use it for this game (one Wine setting for the game only, saved once), and asks Steam to start the game with the mod. Started from Steam directly, the game is the plain game. Updates work as on Windows: the launcher replaces its own AppImage file and keeps its name. The mod's settings, My setup and logs are in `~/.local/share/ArcanaPlusR/`.
 
@@ -147,6 +148,7 @@ Both players need the same version of the mod; if they don't, the message tells 
 | "That room uses a newer/older version" | Whoever has the older version: close the game and start the launcher; it offers the update. |
 | Choppy online play | Raise the input delay in Settings › Online by 1. A wired connection helps more than anything. |
 | Linux: black screen or freeze at start, on a laptop with an NVIDIA card | A Proton problem with the game itself (it happens without the mod too). In Steam, open the game's *Properties › General › Launch options* and enter `PROTON_USE_WINED3D=1 __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia %command%` |
+| Linux: the game stutters, menus flicker or it crashes after a few fights | A problem of newer Proton versions with the game (it happens without the mod too): its memory grows in every fight until it runs out. Set the game to **Proton 9.0** in its *Properties › Compatibility*. |
 | Linux: "Start the game once from Steam first" | Proton has not set the game up yet. Start it once from Steam, close it, then press Play. |
 | Linux: "The game is still closing" or "already running" right after quitting | Proton needs a few seconds to close the game completely. Wait a moment and press Play again. |
 | Something else | See [Reporting a problem](#-reporting-a-problem). The launcher writes `launcher_log.txt`, the mod `rollback_log.txt`, both next to the launcher (on Linux in `~/.local/share/ArcanaPlusR/`). |
