@@ -186,6 +186,7 @@ static volatile bool g_holdTitle = false;   // build 101: our main menu covers t
 static volatile int g_drawLog = 0;   // build 62: log the next pictures after F1 opens the overlay
 static void UiHookWatch();
 static void BorderlessTick(bool focused);
+static int MmScreen();   // menu.inc
 static void UiGameThreadTick(bool focused) {
     UiHookWatch();
     BorderlessTick(focused);   // build 110
@@ -200,6 +201,14 @@ static void UiGameThreadTick(bool focused) {
     bool combo = (U.navBits & (PB_BACK | PB_START)) == (PB_BACK | PB_START);
     bool toggle = (KeyPressed(VK_F1) && focused) || (combo && !comboWas);
     comboWas = combo;
+    // build 135: F1 / Back + Start only work on a main menu: ours (its first screen, not rooms,
+    // settings, help or My setup) to switch to the normal game, or the game's own title / main
+    // menu to come back to ours. Anywhere else in the normal game they do nothing.
+    if (toggle && !(PgIsOpen() ? MmScreen() == 0 : vt == VT_TITLE)) {
+        static int ignored = 0;
+        if (ignored++ < 5) Log("ui: F1 / Back + Start ignored (only on a main menu)");
+        toggle = false;
+    }
     {
         int req = U.pgReq.exchange(0);
         bool f3 = toggle;
@@ -529,6 +538,7 @@ static bool UiInit(IDirect3DDevice9* dev) {
 
 #include "canvas.inc"   // build 106: was playground.inc
 #include "menu.inc"
+static int MmScreen() { return MM.screen; }
 #include "postui.inc"   // build 107: after-match screen
 #include "dcui.inc"     // build 108: connection lost pop-up + waiting banner
 #include "hudui.inc"    // build 109: info bar + player names in fights

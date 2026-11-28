@@ -29,7 +29,8 @@ FIRST STEPS
   - Y on the main menu: My setup (character, colour, stage, Support Knights).
     Set this first, it is what you play with.
   - Settings: controls, sound, display, input delay.
-  - F1 (or Back + Start) opens / closes the main menu.
+  - F1 (or Back + Start) on the main menu: switch to the normal game.
+    On the game's own title screen: back to the mod's menu.
 
 PLAYING ONLINE
   1. Create room (public or private), or Room search to find public rooms.

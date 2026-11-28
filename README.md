@@ -101,7 +101,7 @@ Press **Play**. The launcher finds the game through Steam, makes sure its small 
 
 1. On the main menu, press **Y** (or click the My setup card) and pick your character, colour, Support Knights and stage. That is what you play with.
 2. Check **Settings › Controls** for your buttons, and **Settings › Online** for the input delay.
-3. **F1** (or Back + Start on a controller) opens and closes the main menu. The mouse works in all menus; right click goes back.
+3. **F1** (or Back + Start on a controller) on the mod's main menu switches to the normal game; on the game's own title screen it brings the mod's menu back. Elsewhere it does nothing. The mouse works in all menus; right click goes back.
 
 ## 🌐 Playing online
 
