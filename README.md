@@ -39,8 +39,12 @@ Start it with its launcher. The launcher keeps the mod up to date and starts the
     <td width="50%"><img src="docs/screenshots/fight.png" alt="An online fight"><br><sub><b>Rollback online fights</b> with a small info bar (ping, delay, rollback).</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/my-setup.png" alt="My setup"><br><sub><b>My setup.</b> Character, colour, Support Knights and stage, set once.</sub></td>
+    <td width="50%"><img src="docs/screenshots/my-setup.png" alt="My setup"><br><sub><b>My setup.</b> Character, colour, Support Knights, stage and your own input delay, set once.</sub></td>
+    <td width="50%"><img src="docs/screenshots/support-knights.png" alt="Picking Support Knights"><br><sub><b>Support Knights presets</b> per character, from the game's own card grid.</sub></td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/screenshots/after-match.png" alt="After the match"><br><sub><b>Instant rematch</b>, or back to the room.</sub></td>
+    <td width="50%"></td>
   </tr>
 </table>
 
