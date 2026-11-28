@@ -107,6 +107,8 @@ int main(int argc, char** argv) {
     for (auto& r : plat::SteamRoots()) Say("Steam folder: %s", r.c_str());
 
     SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "0");
+    setenv("SDL_VIDEO_X11_WMCLASS", "arcana-plusr", 0);    // build 147: matches the AppImage's arcana-plusr.desktop (its icon)
+    setenv("SDL_VIDEO_WAYLAND_WMCLASS", "arcana-plusr", 0);
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER | SDL_INIT_GAMECONTROLLER) != 0) {
         Say("SDL could not start: %s", SDL_GetError());
         fprintf(stderr, "Arcana Blood +R: SDL could not start: %s\n", SDL_GetError());
@@ -130,7 +132,16 @@ int main(int argc, char** argv) {
     if (!gl) { Say("No OpenGL: %s", SDL_GetError()); plat::CloseLog(); return 1; }
     SDL_GL_MakeCurrent(plat::g_win, gl);
     SDL_GL_SetSwapInterval(1);
-    if (SDL_Surface* icon = SDL_LoadBMP((resDir + "icon.bmp").c_str())) { SDL_SetWindowIcon(plat::g_win, icon); SDL_FreeSurface(icon); }
+    {   // build 147: the same icon as the Windows launcher (taskbar, window switcher)
+        int iw = 0, ih = 0, in = 0;
+        if (unsigned char* px = stbi_load((resDir + "arcana_plusr-256.png").c_str(), &iw, &ih, &in, 4)) {
+            if (SDL_Surface* icon = SDL_CreateRGBSurfaceFrom(px, iw, ih, 32, iw * 4, 0x000000FF, 0x0000FF00, 0x00FF0000, 0xFF000000)) {
+                SDL_SetWindowIcon(plat::g_win, icon);
+                SDL_FreeSurface(icon);
+            }
+            stbi_image_free(px);
+        }
+    }
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();

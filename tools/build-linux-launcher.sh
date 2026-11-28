@@ -23,7 +23,7 @@ $CXX $FLAGS $SDL_CFLAGS -Wall -o $OUT/arcana-plusr-launcher src/launcher/launche
   $SDL_LIBS -lGL -ldl -lpthread -static-libstdc++ -static-libgcc
 strip $OUT/arcana-plusr-launcher
 cp fonts/* $OUT/fonts/
-cp assets/rollback_logo.png $OUT/
+cp assets/rollback_logo.png assets/icon/arcana_plusr-256.png $OUT/
 # the mod (build 142): built for Windows by build.sh, run by the game under Proton.
 # MOD_FILES=<folder> takes the mod files from there instead (build 145: the release script hands
 # over the Windows release folder, so Windows and Linux players get byte-identical DLLs).

@@ -40,7 +40,7 @@ APP=build/AppDir
 rm -rf $APP
 mkdir -p $APP/usr/bin $APP/usr/lib
 cp build/linux/arcana-plusr-launcher $APP/usr/bin/
-cp -r build/linux/fonts build/linux/mod build/linux/rollback_logo.png $APP/usr/bin/
+cp -r build/linux/fonts build/linux/mod build/linux/rollback_logo.png build/linux/arcana_plusr-256.png $APP/usr/bin/
 SDL=$(ldd build/linux/arcana-plusr-launcher | sed -n 's/.*libSDL2-2.0.so.0 => \([^ ]*\).*/\1/p')
 [ -n "$SDL" ] && cp -L "$SDL" $APP/usr/lib/libSDL2-2.0.so.0
 cp assets/icon/arcana_plusr-256.png $APP/arcana-plusr.png
@@ -53,6 +53,7 @@ Exec=arcana-plusr-launcher
 Icon=arcana-plusr
 Categories=Game;
 Terminal=false
+StartupWMClass=arcana-plusr
 EOF
 cat > $APP/AppRun <<'EOF'
 #!/bin/sh
