@@ -7,7 +7,8 @@
 // It loads the mod ONLY when our launcher started the game: the launcher sets the
 // environment variable ARCANA_PLUSR_DIR to its own folder (where arcana_rollback.dll,
 // rollback.ini and the logs live). Started from Steam directly, the variable is missing and
-// the game runs as usual, untouched. Holding Shift while it starts also skips the mod.
+// the game runs as usual, untouched. (Build 135: no Shift skip any more; F1 in the mod's
+// main menu switches to the normal game.)
 // Build 139: on Linux, a fresh launch note from our Linux launcher does the same job (FromLaunchNote).
 // Nothing is injected from outside and no game file is changed. The launcher puts this file
 // back after a game reinstall; uninstalling the mod removes it.
@@ -78,7 +79,6 @@ static DWORD WINAPI LoadMod(LPVOID) {
     wchar_t dll[MAX_PATH];
     _snwprintf(dll, MAX_PATH, L"%lsarcana_rollback.dll", g_dir);
     if (g_noteAge >= 0) Note("started by the launch note (%d s old)", g_noteAge);   // build 139
-    if (GetAsyncKeyState(VK_SHIFT) & 0x8000) { Note("Shift held: the game starts without the mod"); return 0; }
     if (GetFileAttributesW(dll) == INVALID_FILE_ATTRIBUTES) { Note("arcana_rollback.dll is missing: the game starts without the mod"); return 0; }
     HMODULE m = LoadLibraryW(dll);
     if (m) Note("mod loaded");

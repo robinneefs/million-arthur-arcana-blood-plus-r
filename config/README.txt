@@ -22,8 +22,8 @@ STARTING
   Play puts one small file into the game's folder: dinput8.dll. It does
   nothing unless the launcher started the game, so the game started from
   Steam is the plain game. (Another dinput8.dll there is kept as
-  dinput8.dll.before-plusr.) Hold Shift while the game starts to play
-  without the mod.
+  dinput8.dll.before-plusr.) F1 (or Back + Start on a controller) on the
+  main menu switches to the normal game.
 
 FIRST STEPS
   - Y on the main menu: My setup (character, colour, stage, Support Knights).

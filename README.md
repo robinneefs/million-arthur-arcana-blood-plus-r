@@ -90,7 +90,7 @@ To remove it: delete the folder, and `dinput8.dll` from the game's folder.
   </tr>
 </table>
 
-Press **Play**. The launcher finds the game through Steam, makes sure its small `dinput8.dll` is in the game's folder (it puts it back by itself after a game reinstall), and starts the game with the mod. **Steam has to be running.** The game opens straight on the mod's main menu. Started from Steam directly, the game is the plain game; hold **Shift** while it starts to skip the mod once.
+Press **Play**. The launcher finds the game through Steam, makes sure its small `dinput8.dll` is in the game's folder (it puts it back by itself after a game reinstall), and starts the game with the mod. **Steam has to be running.** The game opens straight on the mod's main menu. Started from Steam directly, the game is the plain game; to play the normal game with the mod running, press **F1** (or **Back + Start** on a controller) on the mod's main menu.
 
 > [!NOTE]
 > The first time, Windows may show **"Windows protected your PC"**, because the launcher and installer are not code-signed (signing costs a yearly fee). Click **More info › Run anyway**. If your antivirus removes a file of the mod, restore it and allow the mod's folder: it is a false alarm (please tell us in an issue). Nothing is injected into the game, and the updater only installs files whose checksum matches the release. The full source code is in this repository.
