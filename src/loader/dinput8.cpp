@@ -18,6 +18,7 @@
 
 static HMODULE g_self = nullptr, g_real = nullptr;
 static wchar_t g_dir[MAX_PATH];     // the launcher's folder (from ARCANA_PLUSR_DIR), with a backslash at the end
+static int g_noteAge = -1;          // build 139: age of the launch note in seconds, for the log; -1 = no note
 
 static void Note(const char* fmt, ...) {
     wchar_t p[MAX_PATH];
@@ -92,7 +93,6 @@ static DWORD WINAPI LoadMod(LPVOID) {
 // means "start with the mod"; it is deleted at once, so the next start from Steam is the plain
 // game again. An older note is left over from a start that never happened: deleted, ignored.
 static const ULONGLONG kNoteMaxAge = 120;
-static int g_noteAge = -1;      // seconds, for the log; -1 = the mod folder came from ARCANA_PLUSR_DIR
 static DWORD FromLaunchNote() {
     wchar_t note[MAX_PATH];
     DWORD n = GetModuleFileNameW(nullptr, note, MAX_PATH);
