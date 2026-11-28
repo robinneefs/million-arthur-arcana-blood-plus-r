@@ -255,6 +255,19 @@ static void MmPadButton(ImDrawList* dl, float x, float y, char letter, ImU32 fil
     char s[2] = {letter, 0};
     MmText(dl, g_fUiBold, 24, x + 18, y + 18, wh, s, 1, 1, MmRGBA(0, 0, 0, 0.78f * fa));
 }
+static float SuTWm(ImFont* f, float px, const char* s) {
+    if (!f) f = ImGui::GetFont();
+    return f->CalcTextSizeA(CV(px * MmEm(f)), FLT_MAX, 0.0f, s).x / g_cv;
+}
+// build 135: a keyboard key badge ("F1"), same height as the pad badges: dark fill, cream outline
+static float MmKeyCap(ImDrawList* dl, float x, float y, const char* label) {
+    const MmPal& P = MmP();
+    float w = ImMax(36.0f, SuTWm(g_fUiBold, 20, label) + 20);
+    dl->AddRectFilled(CP(x, y), CP(x + w, y + 36), MmC(P.panel, 0.95f), CV(7));
+    dl->AddRect(CP(x, y), CP(x + w, y + 36), MmRGBA(255, 255, 255), CV(7), 0, CV(2));
+    MmText(dl, g_fUiBold, 20, x + w / 2, y + 18, MmRGBA(255, 255, 255), label, 1, 1, MmRGBA(0, 0, 0, 0.78f));
+    return w;
+}
 // the game's data box: navy rounded border, a label on the top edge between two lines
 static void MmFieldBox(ImDrawList* dl, float x0, float y0, float x1, float y1, const char* label, ImU32 fill, float a = 1.0f) {
     dl->AddRectFilled(CP(x0, y0), CP(x1, y1), fill, CV(8));
@@ -559,7 +572,12 @@ static void MmMainFrame() {
     MmText(dl, g_fUi, 30, 112, 986, MmC(P.light ? P.ink : P.bgBot, 0.6f), MM_HELP[MM.sel]);
     MmText(dl, g_fUi, 30, 110, 984, MmC(P.text), MM_HELP[MM.sel]);
     MmPadButton(dl, 110, 1022, 'A', MmRGBA(40, 160, 70));
-    MmText(dl, g_fMenu, 15, 156, 1040, MmC(P.text), "Select");
+    {   // build 135: F1 / Back + Start leave our menu for the game's own (normal game)
+        float sx = 156 + MmText(dl, g_fMenu, 15, 156, 1040, MmC(P.text), "Select") + 48;
+        sx += MmKeyCap(dl, sx, 1022, "F1") + 10;
+        sx += MmText(dl, g_fMenu, 15, sx, 1040, MmC(P.text), "Normal game") + 16;
+        MmText(dl, g_fMenu, 12, sx, 1041, MmC(P.faint), "(BACK + START ON A CONTROLLER)");
+    }
     if (MM.note[0] && now < MM.noteUntil) {
         float a = ImClamp((float)(MM.noteUntil - now) * 2.0f, 0.0f, 1.0f);
         MmText(dl, g_fUi, 26, 800, 986, MmC(P.gold, a), MM.note);
