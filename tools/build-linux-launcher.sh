@@ -2,8 +2,11 @@
 # Builds the Linux launcher (build 141) into build/linux/:
 #   arcana-plusr-launcher   the program
 #   fonts/, rollback_logo.png   what it shows (next to it, as the AppImage will hold them)
+#   mod/                     the mod's Windows files (from build.sh), copied into the mod folder
+#                            ~/.local/share/ArcanaPlusR/ when the launcher starts
 # Needs g++ and the SDL2 development files (Arch: sdl2; Debian/Ubuntu: libsdl2-dev) and the
-# OpenGL headers (mesa). libcurl is opened at run time, so it needs no development files.
+# OpenGL headers (mesa), and MinGW-w64 (i686) for the mod itself (build.sh).
+# libcurl is opened at run time, so it needs no development files.
 set -e
 cd "$(dirname "$0")/.."
 OUT=build/linux
@@ -21,4 +24,10 @@ $CXX $FLAGS $SDL_CFLAGS -Wall -o $OUT/arcana-plusr-launcher src/launcher/launche
 strip $OUT/arcana-plusr-launcher
 cp fonts/* $OUT/fonts/
 cp assets/rollback_logo.png $OUT/
-ls -la $OUT
+# the mod (build 142): built for Windows by build.sh, run by the game under Proton
+sh build.sh > $OUT/mod-build.log 2>&1 || { tail -20 $OUT/mod-build.log; exit 1; }
+rm -rf $OUT/mod
+mkdir -p $OUT/mod/fonts
+cp build/ArcanaPlusR/arcana_rollback.dll build/ArcanaPlusR/dinput8.dll build/ArcanaPlusR/rollback.ini build/ArcanaPlusR/rollback_logo.png $OUT/mod/
+cp build/ArcanaPlusR/fonts/* $OUT/mod/fonts/
+ls -la $OUT $OUT/mod

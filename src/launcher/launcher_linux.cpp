@@ -1,4 +1,4 @@
-// Arcana Blood +R launcher, Linux (build 141).
+// Arcana Blood +R launcher, Linux (build 141; Play since build 142).
 //
 // The same launcher as on Windows (the screens in ui.inc, the updater in update.inc, the game
 // folder in game.inc), in an SDL2 window drawn with OpenGL. What only Linux does is in
@@ -86,6 +86,7 @@ int main(int argc, char** argv) {
     plat::OpenLog(g_ourDir + "launcher_log.txt");
     Say("Arcana Blood +R launcher %s (build %d), Linux", MOD_VERSION, MOD_BUILD);
     Say("Mod folder: %s", g_ourDir.c_str());
+    plat::SyncMod(resDir + "mod/", g_ourDir);   // build 142: the mod's DLLs and files into the mod folder
     upd::g_dir = g_ourDir;
     upd::g_repo = plat::IniStr(g_ourDir + "rollback.ini", "update", "repo", "robinneefs/million-arthur-arcana-blood-plus-r");
     for (int i = 1; i < argc; i++) {

@@ -272,16 +272,20 @@ static void PreferFastGpu(const std::wstring& exe, const std::wstring& ourDir) {
     RegCloseKey(k);
 }
 
+static const double kStartWaitS = 20;   // the starting screen closes after this at the latest
+// Linux only (Windows never shows the Start Steam button)
+static void StartSteam() { OpenUrl("steam://open/main"); }
 // before the game folder is checked: tidy up after build 119
 static void BeforePlay(const std::string& gameDir, const std::string& ourDir) { MoveFrom119(gameDir, ourDir); }
 // after dinput8.dll is in place: remember the game folder (the uninstaller removes dinput8.dll there)
-static void AfterPrepare(const std::string& gameDir) {
+static bool AfterPrepare(const std::string& gameDir, std::string&) {
     std::wstring g = W(gameDir);
     HKEY k;
     if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\ArcanaBloodPlusR", 0, nullptr, 0, KEY_SET_VALUE, nullptr, &k, nullptr) == ERROR_SUCCESS) {
         RegSetValueExW(k, L"GameDir", 0, REG_SZ, (const BYTE*)g.c_str(), (DWORD)((g.size() + 1) * 2));
         RegCloseKey(k);
     }
+    return true;
 }
 
 // start the game with the mod; false + why when it could not start

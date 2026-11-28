@@ -169,6 +169,8 @@ static void Play(bool replaceForeign) {
     if (g_gameDir.empty()) { g_ui = U_PROBLEM; g_problem = "Steam doesn't have Million Arthur: Arcana Blood installed (or Steam isn't installed). Install the game in Steam, then press Play again."; return; }
     ShortPath(g_gameDir);
     if (plat::GameRunning()) { g_ui = U_PROBLEM; g_problem = "The game is already running. Close it first, then press Play again."; return; }
+    // build 142: on Linux the game starts through Steam, so Steam has to be running first
+    if (plat::kNeedSteamForPlay && !plat::SteamRunning()) { g_ui = U_PROBLEM; g_problem = "Steam is not running. Start Steam first (the Start Steam button), then press Play again."; return; }
     plat::BeforePlay(g_gameDir, g_ourDir);
     switch (game::PrepareGameFolder(g_gameDir, g_ourDir, replaceForeign)) {
     case game::P_OK: break;
@@ -177,8 +179,8 @@ static void Play(bool replaceForeign) {
     case game::P_RUNNING: g_ui = U_PROBLEM; g_problem = "The game is already running. Close it first, then press Play again."; return;
     default: g_ui = U_PROBLEM; g_problem = "Could not put the mod's dinput8.dll into the game folder. Is your antivirus blocking it? See launcher_log.txt."; return;
     }
-    plat::AfterPrepare(g_gameDir);
     std::string why;
+    if (!plat::AfterPrepare(g_gameDir, why)) { g_ui = U_PROBLEM; g_problem = why; return; }
     if (!plat::StartGame(g_gameDir, g_ourDir, why)) { g_ui = U_PROBLEM; g_problem = why; return; }
     g_ui = U_STARTING;
     g_startT = ImGui::GetTime();
@@ -240,7 +242,7 @@ static void Frame(float t, float dt) {
         Text(g_fText, 14, RX, 176, kDim, "This window closes by itself once the game is up.", 0, RW);
         GoldButton(BX0, BY0, BX1, BY1, "PLAY", false, t);
         // close once the game has a window (or after 20 s)
-        if (plat::GameWindowUp() || ImGui::GetTime() - g_startT > 20) g_quit = true;
+        if (plat::GameWindowUp() || ImGui::GetTime() - g_startT > plat::kStartWaitS) g_quit = true;
         return;
     }
     if (g_ui == U_PROBLEM || g_ui == U_FOREIGN) {
@@ -270,7 +272,7 @@ static void Frame(float t, float dt) {
     g_lock.unlock();
     std::string mine = Pretty(MOD_VERSION);
     char line[160];
-    bool playOk = !busy, primaryIsUpdate = false;
+    bool playOk = !busy && (steam || !plat::kNeedSteamForPlay), primaryIsUpdate = false;   // build 142: Linux needs Steam running
 
     if (!g_updatedTo.empty() && (st == S_CHECKING || st == S_UPTODATE || st == S_OFFLINE)) {
         Text(g_fTitle, 11, RX, 70, kGold, "VERSION");
@@ -396,9 +398,13 @@ static void Frame(float t, float dt) {
             plat::RunThread(UpdateThread);
         }
     } else {
-        bool hv = Hover(BX0 - 70, BY0 + 14, BX0 - 16, BY0 + 42);
-        Text(g_fTitle, 10, BX0 - 24, BY0 + 21, hv ? kCream : kDim, "HELP", 2);
-        if (hv && ImGui::IsMouseReleased(0)) plat::OpenUrl("https://github.com/" + g_repo + "#readme");
+        if (plat::kNeedSteamForPlay && !steam) {   // build 142: Linux: start Steam from here, Play unlocks once it is up
+            if (DarkButton(BX0 - 150, BY0, BX0 - 16, BY1, "START STEAM", nullptr, kGold) || other) plat::StartSteam();
+        } else {
+            bool hv = Hover(BX0 - 70, BY0 + 14, BX0 - 16, BY0 + 42);
+            Text(g_fTitle, 10, BX0 - 24, BY0 + 21, hv ? kCream : kDim, "HELP", 2);
+            if (hv && ImGui::IsMouseReleased(0)) plat::OpenUrl("https://github.com/" + g_repo + "#readme");
+        }
         if ((GoldButton(BX0, BY0, BX1, BY1, "PLAY", playOk, t) || (enter && playOk))) Play(false);
     }
     if (esc && !busy) g_quit = true;

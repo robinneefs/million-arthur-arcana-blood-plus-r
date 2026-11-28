@@ -189,7 +189,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         if (!g_gameDir.empty()) {
             plat::BeforePlay(g_gameDir, g_ourDir);
             int p = game::PrepareGameFolder(g_gameDir, g_ourDir, false);
-            if (p == game::P_OK) { plat::AfterPrepare(g_gameDir); ok = plat::StartGame(g_gameDir, g_ourDir, why); }
+            if (p == game::P_OK) { if (plat::AfterPrepare(g_gameDir, why)) ok = plat::StartGame(g_gameDir, g_ourDir, why); }
             else why = p == game::P_FOREIGN ? "Another mod's dinput8.dll is in the game folder: open the launcher without --play to replace it."
                                             : "Could not put dinput8.dll into the game folder (see launcher_log.txt).";
         }

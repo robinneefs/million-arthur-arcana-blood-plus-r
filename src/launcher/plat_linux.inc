@@ -16,6 +16,8 @@
 #include <cerrno>
 #include <cctype>
 #include <cstdlib>
+#include <cstring>
+#include <ctime>
 
 namespace plat {
 
@@ -346,12 +348,154 @@ static bool IsOurLoader(const std::string& p) {
     return d.find(std::string(kName, sizeof kName - 1)) != std::string::npos;
 }
 
-// step 3: the Wine setting and the launch note
-static void BeforePlay(const std::string&, const std::string&) {}
-static void AfterPrepare(const std::string&) {}
-static bool StartGame(const std::string&, const std::string&, std::string& why) {
-    why = "Play is not finished on Linux yet (test build).";
+// ---- build 142: Play on Linux ----
+static const double kStartWaitS = 60;   // Steam + Proton take longer than Windows to open the game
+static double Now() { return (double)SDL_GetTicks() / 1000.0; }
+static bool OnPath(const char* prog) {
+    const char* p = getenv("PATH");
+    std::string path = p ? p : "/usr/local/bin:/usr/bin:/bin";
+    size_t i = 0;
+    while (i <= path.size()) {
+        size_t e = path.find(':', i);
+        std::string d = path.substr(i, e == std::string::npos ? std::string::npos : e - i);
+        if (!d.empty() && access((d + "/" + prog).c_str(), X_OK) == 0) return true;
+        if (e == std::string::npos) break;
+        i = e + 1;
+    }
     return false;
+}
+static bool FlatpakOnly() { return !OnPath("steam") && IsDir(Home() + "/.var/app/com.valvesoftware.Steam"); }
+// the Start Steam button (at most once in 10 s)
+static void StartSteam() {
+    static double last = -100;
+    if (Now() - last < 10) return;
+    last = Now();
+    if (FlatpakOnly()) { Say("Starting Steam (Flatpak)."); Spawn({"flatpak", "run", "com.valvesoftware.Steam"}); }
+    else if (OnPath("steam")) { Say("Starting Steam."); Spawn({"steam"}); }
+    else { Say("Starting Steam through steam://."); Spawn({"xdg-open", "steam://open/main"}); }
+}
+// a steam:// address for the running Steam (the Flatpak one gets it through flatpak)
+static void SteamUrl(const std::string& url) {
+    if (g_flatpakSteam || FlatpakOnly()) Spawn({"flatpak", "run", "com.valvesoftware.Steam", url});
+    else if (OnPath("steam")) Spawn({"steam", url});
+    else Spawn({"xdg-open", url});
+}
+
+// the game's Proton folder: <library>/steamapps/compatdata/989550 (the library the game is in)
+static std::string ProtonPrefix(const std::string& gameDir) {
+    size_t c = gameDir.rfind("/common/");
+    if (c != std::string::npos) {
+        std::string p = gameDir.substr(0, c) + "/compatdata/989550/pfx";
+        if (IsDir(p)) return p;
+    }
+    for (auto& r : SteamRoots()) {
+        std::string p = r + "/steamapps/compatdata/989550/pfx";
+        if (IsDir(p)) return p;
+    }
+    return "";
+}
+// Wine writes its registry files when its wineserver stops, a few seconds after the game:
+// is the game's wineserver still there?
+static bool PrefixBusy(const std::string& prefix) {
+    bool busy = false;
+    if (DIR* d = opendir("/proc")) {
+        while (dirent* e = readdir(d)) {
+            if (!isdigit((unsigned char)e->d_name[0])) continue;
+            std::string base = std::string("/proc/") + e->d_name;
+            if (ReadAll(base + "/comm").find("wineserver") == std::string::npos) continue;
+            std::string env = ReadAll(base + "/environ");
+            if (env.find(prefix) != std::string::npos || env.find("compatdata/989550") != std::string::npos) { busy = true; break; }
+        }
+        closedir(d);
+    }
+    return busy;
+}
+// Proton loads its own dinput8.dll unless told otherwise. Tell it, once, for the game's exe
+// only: [Software\\Wine\\AppDefaults\\Million Arthur.exe\\DllOverrides] "dinput8"="native,builtin"
+// in the game's user.reg (its Wine registry), while the game and its wineserver are closed.
+static const char* kRegKey = "[Software\\\\Wine\\\\AppDefaults\\\\Million Arthur.exe\\\\DllOverrides]";
+static bool WineSettingSet(const std::string& reg) {
+    std::string t = ReadAll(reg);
+    size_t k = t.find(kRegKey);
+    if (k == std::string::npos) return false;
+    size_t end = t.find("\n[", k + 1);
+    std::string sec = t.substr(k, end == std::string::npos ? std::string::npos : end - k);
+    return sec.find("\"dinput8\"=\"native,builtin\"") != std::string::npos || sec.find("\"dinput8\"=\"n,b\"") != std::string::npos;
+}
+static bool SetWineSetting(const std::string& gameDir, std::string& why) {
+    std::string pfx = ProtonPrefix(gameDir);
+    if (pfx.empty()) {
+        why = "Start the game once from Steam first (without the mod), so Proton can set it up. Close it again, then press Play.";
+        Say("Proton folder not found (compatdata/989550/pfx).");
+        return false;
+    }
+    std::string reg = pfx + "/user.reg";
+    if (WineSettingSet(reg)) return true;
+    if (PrefixBusy(pfx)) { why = "The game is still closing. Wait a few seconds, then press Play again."; return false; }
+    std::string t = ReadAll(reg);
+    if (t.empty()) { why = "Could not read the game's Wine settings (user.reg). See launcher_log.txt."; Say("Could not read %s", reg.c_str()); return false; }
+    if (!Exists(reg + ".before-plusr")) Copy(reg, reg + ".before-plusr");
+    size_t k = t.find(kRegKey);
+    std::string line = "\"dinput8\"=\"native,builtin\"\n";
+    if (k != std::string::npos) {                       // the key is there: add our value under its header lines
+        size_t p = t.find('\n', k);
+        p = p == std::string::npos ? t.size() : p + 1;
+        if (!t.compare(p, 6, "#time=")) { size_t q = t.find('\n', p); p = q == std::string::npos ? t.size() : q + 1; }
+        t.insert(p, line);
+    } else {
+        long long now = (long long)time(nullptr);
+        char hdr[256];
+        snprintf(hdr, sizeof hdr, "\n%s %lld\n#time=%llx\n", kRegKey, now, (unsigned long long)(now + 11644473600LL) * 10000000ULL);
+        if (!t.empty() && t.back() != '\n') t += '\n';
+        t += hdr + line;
+    }
+    std::string tmp = reg + ".plusr-tmp";
+    if (!WriteAll(tmp, t.data(), t.size()) || rename(tmp.c_str(), reg.c_str()) != 0) {
+        unlink(tmp.c_str());
+        why = "Could not save the game's Wine setting (user.reg). See launcher_log.txt.";
+        Say("Could not write %s (%s)", reg.c_str(), strerror(errno));
+        return false;
+    }
+    Say("Wine setting saved: dinput8 = native,builtin for Million Arthur.exe (%s; old file kept as user.reg.before-plusr).", reg.c_str());
+    return true;
+}
+
+static void BeforePlay(const std::string&, const std::string&) {}
+// after dinput8.dll is in place: the Wine setting
+static bool AfterPrepare(const std::string& gameDir, std::string& why) { return SetWineSetting(gameDir, why); }
+// the launch note (first line: our folder as Proton sees it, Z: = the Linux root), then Steam
+// starts the game; our dinput8.dll loads the mod when the note is fresh (under 2 minutes)
+static bool StartGame(const std::string& gameDir, const std::string& ourDir, std::string& why) {
+    std::string win = "Z:" + ourDir;
+    for (auto& ch : win) if (ch == '/') ch = '\\';
+    std::string note = win + "\n";
+    std::string path = gameDir + "/plusr_launch.txt";
+    if (!WriteAll(path, note.data(), note.size())) {
+        why = "Could not write the launch note into the game folder. See launcher_log.txt.";
+        Say("Could not write %s (%s)", path.c_str(), strerror(errno));
+        return false;
+    }
+    Say("Launch note written (%s); asking Steam to start the game.", win.c_str());
+    SteamUrl("steam://rungameid/989550");
+    return true;
+}
+
+// the mod's files come with the launcher (the AppImage's mod/ folder): put them into our
+// folder when they are missing or different; rollback.ini (the player's settings) only once
+static void SyncMod(const std::string& from, const std::string& to, const std::string& rel = "") {
+    DIR* d = opendir((from + rel).c_str());
+    if (!d) { if (rel.empty()) Say("No mod files next to the launcher (%s).", from.c_str()); return; }
+    while (dirent* e = readdir(d)) {
+        std::string n = e->d_name;
+        if (n == "." || n == "..") continue;
+        std::string r = rel + n;
+        if (IsDir(from + r)) { MakeDir(to + r); SyncMod(from, to, r + "/"); continue; }
+        if (r == "rollback.ini" && Exists(to + r)) continue;
+        if (Exists(to + r) && ReadAll(to + r) == ReadAll(from + r)) continue;
+        if (Copy(from + r, to + r)) Say("Mod file put in place: %s", r.c_str());
+        else Say("Could not copy %s", r.c_str());
+    }
+    closedir(d);
 }
 
 // ---- the window (set by main) ----
