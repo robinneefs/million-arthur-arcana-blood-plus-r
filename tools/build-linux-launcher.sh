@@ -20,12 +20,12 @@ for f in imgui imgui_draw imgui_widgets imgui_tables backends/imgui_impl_sdl bac
   [ -f $o ] && [ $o -nt third_party/imgui/$f.cpp ] || $CXX $FLAGS $SDL_CFLAGS -c third_party/imgui/$f.cpp -o $o
 done
 $CXX $FLAGS $SDL_CFLAGS -Wall -o $OUT/arcana-plusr-launcher src/launcher/launcher_linux.cpp $OUT/obj/*.o \
-  $SDL_LIBS -lGL -ldl -lpthread
+  $SDL_LIBS -lGL -ldl -lpthread -static-libstdc++ -static-libgcc
 strip $OUT/arcana-plusr-launcher
 cp fonts/* $OUT/fonts/
 cp assets/rollback_logo.png $OUT/
 # the mod (build 142): built for Windows by build.sh, run by the game under Proton
-sh build.sh > $OUT/mod-build.log 2>&1 || { tail -20 $OUT/mod-build.log; exit 1; }
+sh build.sh > $OUT/mod-build.log 2>&1 || { echo "build.sh failed:"; grep -E "error|Error" $OUT/mod-build.log | head -20; tail -20 $OUT/mod-build.log; exit 1; }
 rm -rf $OUT/mod
 mkdir -p $OUT/mod/fonts
 cp build/ArcanaPlusR/arcana_rollback.dll build/ArcanaPlusR/dinput8.dll build/ArcanaPlusR/rollback.ini build/ArcanaPlusR/rollback_logo.png $OUT/mod/

@@ -9,7 +9,8 @@ cd "$(dirname "$0")"
 mkdir -p build/obj build/res build/ArcanaPlusR/fonts
 CXX=i686-w64-mingw32-g++
 RES=i686-w64-mingw32-windres
-FLAGS="-std=c++17 -O2 -fno-omit-frame-pointer -static -static-libgcc -static-libstdc++"
+# _WIN32_WINNT: Windows 10 API level (newer MinGW defaults to it; Ubuntu 22.04's MinGW to XP, which lacks inet_pton)
+FLAGS="-std=c++17 -O2 -fno-omit-frame-pointer -static -static-libgcc -static-libstdc++ -D_WIN32_WINNT=0x0A00"
 # miniz (deflate for Pack logs, build 121)
 MZ="-Ithird_party/miniz -DMINIZ_NO_ZLIB_COMPATIBLE_NAMES"
 IMGUI="-Ithird_party/imgui -DIM_ASSERT(_EXPR)=((void)0) -DIMGUI_IMPL_WIN32_DISABLE_GAMEPAD -DIMGUI_DISABLE_WIN32_DEFAULT_IME_FUNCTIONS"
@@ -25,7 +26,7 @@ $CXX $FLAGS $IMGUI $MZ -Wall -Wno-attributes -shared -o build/ArcanaPlusR/arcana
   src/mod/mod.cpp src/mod/util.cpp src/mod/transport.cpp build/obj/*.o build/mz/miniz.o build/res/mod_res.o -lws2_32 -ldwmapi -lgdi32 -lole32 -lshell32 -lwinhttp
 # the loader: small, only what Windows has anyway
 $RES src/loader/loader.rc -O coff -o build/res/loader_res.o
-$CXX -O2 -Wall -static -static-libgcc -shared -o build/dinput8.dll src/loader/dinput8.cpp src/loader/dinput8.def build/res/loader_res.o
+$CXX -O2 -Wall -D_WIN32_WINNT=0x0A00 -static -static-libgcc -shared -o build/dinput8.dll src/loader/dinput8.cpp src/loader/dinput8.def build/res/loader_res.o
 cp build/dinput8.dll build/ArcanaPlusR/
 # the launcher
 $RES src/launcher/launcher.rc -O coff -o build/res/launcher_res.o

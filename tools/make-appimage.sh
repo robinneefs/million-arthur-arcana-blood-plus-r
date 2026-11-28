@@ -29,8 +29,9 @@ else
   echo "Note: not in Ubuntu 22.04 (as root): the AppImage will need a Linux at least as new as this one."
 fi
 
-rm -rf build/linux
-sh tools/build-linux-launcher.sh >/dev/null
+# a clean build: objects from another compiler (the host's MinGW) must not be reused
+rm -rf build/linux build/obj build/mz build/res
+sh tools/build-linux-launcher.sh
 
 APP=build/AppDir
 rm -rf $APP
