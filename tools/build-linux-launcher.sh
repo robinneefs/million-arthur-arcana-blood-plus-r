@@ -24,10 +24,17 @@ $CXX $FLAGS $SDL_CFLAGS -Wall -o $OUT/arcana-plusr-launcher src/launcher/launche
 strip $OUT/arcana-plusr-launcher
 cp fonts/* $OUT/fonts/
 cp assets/rollback_logo.png $OUT/
-# the mod (build 142): built for Windows by build.sh, run by the game under Proton
-sh build.sh > $OUT/mod-build.log 2>&1 || { echo "build.sh failed:"; grep -E "error|Error" $OUT/mod-build.log | head -20; tail -20 $OUT/mod-build.log; exit 1; }
+# the mod (build 142): built for Windows by build.sh, run by the game under Proton.
+# MOD_FILES=<folder> takes the mod files from there instead (build 145: the release script hands
+# over the Windows release folder, so Windows and Linux players get byte-identical DLLs).
 rm -rf $OUT/mod
 mkdir -p $OUT/mod/fonts
-cp build/ArcanaPlusR/arcana_rollback.dll build/ArcanaPlusR/dinput8.dll build/ArcanaPlusR/rollback.ini build/ArcanaPlusR/rollback_logo.png $OUT/mod/
-cp build/ArcanaPlusR/fonts/* $OUT/mod/fonts/
+if [ -n "$MOD_FILES" ]; then
+  M="$MOD_FILES"
+else
+  sh build.sh > $OUT/mod-build.log 2>&1 || { echo "build.sh failed:"; grep -E "error|Error" $OUT/mod-build.log | head -20; tail -20 $OUT/mod-build.log; exit 1; }
+  M=build/ArcanaPlusR
+fi
+cp "$M/arcana_rollback.dll" "$M/dinput8.dll" "$M/rollback.ini" "$M/rollback_logo.png" $OUT/mod/
+cp "$M"/fonts/* $OUT/mod/fonts/
 ls -la $OUT $OUT/mod

@@ -11,6 +11,8 @@ INSTALLING
   shortcut on the Desktop and in the Start menu. No game file is changed.
   Zip: unzip everything into a folder of your own (not the game's folder) and
   start Arcana Blood +R.exe from there.
+  Linux / Steam Deck: use ArcanaBlood-PlusR-x86_64.AppImage from the same
+  release page instead (see the README on GitHub, "Linux and Steam Deck").
   First time: Windows may say "Windows protected your PC". Click "More info",
   then "Run anyway" (the mod is not code-signed). If your antivirus removes a
   file of the mod, restore it and allow the folder: it is a false alarm

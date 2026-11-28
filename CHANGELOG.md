@@ -3,6 +3,23 @@
 Versions follow major.minor.patch: the middle number goes up for new features, the last one for fixes.
 "build" is the internal test build number (also in `src/mod/version.h`).
 
+## 0.2.2 beta (not released yet; builds 122-145)
+
+Linux and Steam Deck support with its own launcher, and a fix for the game closing mid-match on some Windows PCs.
+
+**Linux and Steam Deck**
+- New Linux launcher, one AppImage file: it works like the Windows launcher (same screens, update check and one-click updates). Play puts the mod's `dinput8.dll` into the game's folder, saves one Wine setting for the game so Proton uses it, and starts the game through Steam with the mod. No Steam launch options or scripts. Started from Steam directly, the game stays the plain game.
+- Steam has to be running on Linux; the launcher offers a Start Steam button when it isn't.
+- Online play works under Proton (the mod now finds Steam through Proton's bridge).
+- The mod no longer logs while the game is paused, which could freeze the game on a black screen under Proton.
+- Quit on the main menu ends the game at once, so the game's own shutdown can no longer crash on exit (Proton, and issue #11 on Windows).
+- The main menu shows the F1 / Back + Start "Normal game" hint; it works on a main menu only, and the normal game stays chosen when the game returns to its title screen. Holding Shift at start no longer skips the mod (F1 does the job).
+
+**Fixes**
+- Windows could close the game mid-match (error C0020043) because of read-only memory from a test feature (the big-block watch); it is now off by default. Crashes Windows ends the game for now write a crash report, and memory use is logged at start, after every match and at a crash.
+
+**Also in this version** (builds 122-129): your own input delay per player, stickers in the room chat, the room screen fully usable with a controller, checks on everything the other player's game sends, save-data sync off by default, and only the opponent can open a Steam connection to you.
+
 ## 0.2.1 beta (build 121, 2026-11-22)
 
 Extra logging to find the real desyncs some players saw online with v0.2.0, and a fix for the freeze at input delay 0.

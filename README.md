@@ -55,6 +55,7 @@ Start it with its launcher. The launcher keeps the mod up to date and starts the
 - **Connection handling**: a clear pop-up when the other player leaves or the connection drops, and a waiting banner on short hiccups.
 - **Automatic updates**: the launcher checks for a new version at start and asks before installing it.
 - **Pack logs**: one button collects the logs into a zip with names and Steam IDs hidden, for bug reports.
+- **Linux and Steam Deck**: a Linux launcher (one AppImage) that works like the Windows one, updates included.
 
 > [!IMPORTANT]
 > **You need the official Steam version of Million Arthur: Arcana Blood.** The mod does not include the game or any part of it, and it only runs on the Steam version it was made for. It checks the game version at start-up and stays off if it doesn't match.
@@ -97,6 +98,21 @@ Press **Play**. The launcher finds the game through Steam, makes sure its small 
 
 **Updating:** the launcher checks this repository's releases each time it starts. When there is a newer version it shows what's new, and one click installs it in a few seconds (the download's checksum is checked, and nothing changes if anything fails). Your settings and My setup are kept. You can also install a new version over the old one by hand, either way.
 
+### 🐧 Linux and Steam Deck
+
+The game runs on Linux through Steam's Proton, and so does the mod. There is a Linux launcher that works like the Windows one: one file, no install, no Steam launch options and no scripts.
+
+1. Download `ArcanaBlood-PlusR-x86_64.AppImage` from the [**Releases page**](../../releases/latest).
+2. Allow it to run: right click › Properties › *Allow executing file as program*, or `chmod +x ArcanaBlood-PlusR-x86_64.AppImage` in a terminal.
+3. If you have never started the game on this PC, start it once from Steam first and close it again, so Proton can set it up.
+4. Start the AppImage. **Steam has to be running**; if it isn't, the launcher shows a **Start Steam** button. Then press **Play**.
+
+On Play, the launcher puts its small `dinput8.dll` into the game's folder, tells Proton to use it for this game (one Wine setting for the game only, saved once), and asks Steam to start the game with the mod. Started from Steam directly, the game is the plain game. Updates work as on Windows: the launcher replaces its own AppImage file and keeps its name. The mod's settings, My setup and logs are in `~/.local/share/ArcanaPlusR/`.
+
+**Steam Deck:** in Desktop mode, do the steps above, then add the AppImage to Steam (*Games › Add a Non-Steam Game to My Library*), so it shows up in Game Mode too.
+
+To remove it: delete the AppImage, the folder `~/.local/share/ArcanaPlusR/`, and `dinput8.dll` from the game's folder.
+
 ## 🎮 First steps
 
 1. On the main menu, press **Y** (or click the My setup card) and pick your character, colour, Support Knights and stage. That is what you play with.
@@ -126,7 +142,10 @@ Both players need the same version of the mod; if they don't, the message tells 
 | The room list is empty | Only rooms of the same mod version are shown. Create a room, or ask your friend for an invite or the room code. |
 | "That room uses a newer/older version" | Whoever has the older version: close the game and start the launcher; it offers the update. |
 | Choppy online play | Raise the input delay in Settings › Online by 1. A wired connection helps more than anything. |
-| Something else | See [Reporting a problem](#-reporting-a-problem). The launcher writes `launcher_log.txt`, the mod `rollback_log.txt`, both next to the launcher. |
+| Linux: black screen or freeze at start, on a laptop with an NVIDIA card | A Proton problem with the game itself (it happens without the mod too). In Steam, open the game's *Properties › General › Launch options* and enter `PROTON_USE_WINED3D=1 __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia %command%` |
+| Linux: "Start the game once from Steam first" | Proton has not set the game up yet. Start it once from Steam, close it, then press Play. |
+| Linux: "The game is still closing" or "already running" right after quitting | Proton needs a few seconds to close the game completely. Wait a moment and press Play again. |
+| Something else | See [Reporting a problem](#-reporting-a-problem). The launcher writes `launcher_log.txt`, the mod `rollback_log.txt`, both next to the launcher (on Linux in `~/.local/share/ArcanaPlusR/`). |
 
 ## 🐞 Reporting a problem
 
@@ -141,8 +160,10 @@ The mod and launcher are 32-bit Windows programs built with MinGW-w64. They need
 # Ubuntu / WSL
 sudo apt install g++-mingw-w64-i686 zip nsis
 ./build.sh                  # mod + launcher in build/
-./tools/make-release.sh     # release zip + installer + SHA256SUMS in dist/
+./tools/make-release.sh     # release zip + installer + Linux AppImage + SHA256SUMS in dist/
 ```
+
+The Linux launcher is a native Linux program (SDL2 + OpenGL) sharing its screens, updater and game-folder code with the Windows one. `sh tools/build-linux-launcher.sh` builds it for this PC (needs `g++` and the SDL2 development files); `sh tools/build-appimage.sh` builds the AppImage in an Ubuntu 22.04 container (podman or docker), so it runs on older Linux versions too.
 
 The version is set in `src/mod/version.h`. Settings for testing the netcode are listed in [`docs/dev-settings.md`](docs/dev-settings.md), and how the mod works is in [`docs/how-it-works.md`](docs/how-it-works.md).
 
@@ -152,11 +173,12 @@ The version is set in `src/mod/version.h`. Settings for testing the netcode are 
 | Folder | What is in it |
 | --- | --- |
 | `src/mod/` | The mod DLL that runs inside the game |
-| `src/launcher/` | The launcher: update check and install, starts the game with the mod |
+| `src/launcher/` | The launcher: update check and install, starts the game with the mod (`ui.inc`, `update.inc`, `game.inc` shared; `plat_win.inc` / `launcher.cpp` Windows, `plat_linux.inc` / `launcher_linux.cpp` Linux) |
 | `src/loader/` | The small `dinput8.dll` that loads the mod when the launcher started the game |
 | `installer/` | The NSIS installer script |
 | `tools/` | The release and icon scripts |
 | `third_party/imgui/` | Dear ImGui 1.82, the UI library |
+| `third_party/stb/` | stb_image, for the Linux launcher's logo |
 | `fonts/` | Michroma and Saira Semi Condensed (SIL Open Font License) |
 | `assets/` | The logo and the icon (`tools/make-icon.py` makes the .ico) |
 | `config/` | The `rollback.ini` and `README.txt` that ship with the mod |

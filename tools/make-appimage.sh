@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds the Linux launcher as one AppImage (build 143), in dist/:
-#   ArcanaBlood-PlusR-v<version>-x86_64.AppImage
+#   ArcanaBlood-PlusR-x86_64.AppImage   (build 145: no version in the name, so the file a player
+#                                       keeps, links and adds to Steam keeps its name after updates)
 #
 # Run it inside Ubuntu 22.04 so the AppImage also runs on older Linux versions (an AppImage
 # needs a C library at least as new as the one it was built with):
@@ -30,7 +31,9 @@ else
 fi
 
 # a clean build: objects from another compiler (the host's MinGW) must not be reused
-rm -rf build/linux build/obj build/mz build/res
+# (with MOD_FILES set the mod is not built here at all: see build-linux-launcher.sh)
+rm -rf build/linux
+[ -n "$MOD_FILES" ] || rm -rf build/obj build/mz build/res
 sh tools/build-linux-launcher.sh
 
 APP=build/AppDir
@@ -66,7 +69,7 @@ if [ ! -x $TOOL ]; then
   chmod +x $TOOL
 fi
 mkdir -p dist
-OUTF=dist/ArcanaBlood-PlusR-v$VER-x86_64.AppImage
+OUTF=dist/ArcanaBlood-PlusR-x86_64.AppImage
 ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 $TOOL --no-appstream $APP $OUTF
 ls -la $OUTF
 sha256sum $OUTF
