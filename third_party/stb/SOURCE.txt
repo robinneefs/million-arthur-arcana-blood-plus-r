@@ -1,0 +1,1 @@
+stb_image.h v2.34 (public domain / MIT) from github.com/nothings/stb, unchanged. Used by the Linux launcher for the logo (build 141).

@@ -1,0 +1,24 @@
+#!/bin/sh
+# Builds the Linux launcher (build 141) into build/linux/:
+#   arcana-plusr-launcher   the program
+#   fonts/, rollback_logo.png   what it shows (next to it, as the AppImage will hold them)
+# Needs g++ and the SDL2 development files (Arch: sdl2; Debian/Ubuntu: libsdl2-dev) and the
+# OpenGL headers (mesa). libcurl is opened at run time, so it needs no development files.
+set -e
+cd "$(dirname "$0")/.."
+OUT=build/linux
+mkdir -p $OUT/obj $OUT/fonts
+CXX=${CXX:-g++}
+SDL_CFLAGS=$(sdl2-config --cflags)
+SDL_LIBS=$(sdl2-config --libs)
+FLAGS="-std=c++17 -O2 -Ithird_party/imgui -Ithird_party/stb -DIM_ASSERT(_EXPR)=((void)0)"
+for f in imgui imgui_draw imgui_widgets imgui_tables backends/imgui_impl_sdl backends/imgui_impl_opengl2; do
+  o=$OUT/obj/$(basename $f).o
+  [ -f $o ] && [ $o -nt third_party/imgui/$f.cpp ] || $CXX $FLAGS $SDL_CFLAGS -c third_party/imgui/$f.cpp -o $o
+done
+$CXX $FLAGS $SDL_CFLAGS -Wall -o $OUT/arcana-plusr-launcher src/launcher/launcher_linux.cpp $OUT/obj/*.o \
+  $SDL_LIBS -lGL -ldl -lpthread
+strip $OUT/arcana-plusr-launcher
+cp fonts/* $OUT/fonts/
+cp assets/rollback_logo.png $OUT/
+ls -la $OUT

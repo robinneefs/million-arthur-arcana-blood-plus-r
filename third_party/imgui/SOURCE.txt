@@ -1,1 +1,3 @@
 Dear ImGui 1.82 (from the PyPI 'imgui' 2.0.0 source package). Unchanged.
+
+backends/imgui_impl_sdl.* and imgui_impl_opengl2.* (build 141, for the Linux launcher): from github.com/ocornut/imgui tag v1.82, unchanged.
