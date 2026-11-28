@@ -218,9 +218,8 @@ static void UiGameThreadTick(bool focused) {
         // title screen (from its first picture, so the intro never shows) and every time the
         // game comes back to it; closing it by hand (F1) keeps it shut until the next visit.
         static bool mmShut = false;
-        static uint32_t prevVt = 0;
-        if (vt == VT_TITLE && prevVt != VT_TITLE) mmShut = false;
-        prevVt = vt;
+        // build 135c: closed by hand = the player picked the normal game; it stays that way when the
+        // game comes back to its title screen, until F1 / Back + Start there (user test 135b)
         if (PgIsOpen() && (toggle || !can || f3)) {
             if (can) { mmShut = true; Log("ui: main menu closed by hand (F1 opens it again)"); }
             PgSetOpen(false); toggle = false;
