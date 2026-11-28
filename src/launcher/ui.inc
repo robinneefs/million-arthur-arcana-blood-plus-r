@@ -164,24 +164,31 @@ static void ShortPath(const std::string& d) {
     g_gameDirShown = "Game found: " + s;
 }
 
+// build 142: the problem screen, and the same text in launcher_log.txt (written when Play returns)
+static std::string& Problem() { g_ui = U_PROBLEM; return g_problem; }
+static void PlayOnce(bool replaceForeign);
 static void Play(bool replaceForeign) {
+    PlayOnce(replaceForeign);
+    if (g_ui == U_PROBLEM) plat::Say("Play: %s", g_problem.c_str());
+}
+static void PlayOnce(bool replaceForeign) {
     g_gameDir = game::FindGameDir();
-    if (g_gameDir.empty()) { g_ui = U_PROBLEM; g_problem = "Steam doesn't have Million Arthur: Arcana Blood installed (or Steam isn't installed). Install the game in Steam, then press Play again."; return; }
+    if (g_gameDir.empty()) { Problem() = "Steam doesn't have Million Arthur: Arcana Blood installed (or Steam isn't installed). Install the game in Steam, then press Play again."; return; }
     ShortPath(g_gameDir);
-    if (plat::GameRunning()) { g_ui = U_PROBLEM; g_problem = "The game is already running. Close it first, then press Play again."; return; }
+    if (plat::GameRunning()) { Problem() = "The game is already running. Close it first, then press Play again."; return; }
     // build 142: on Linux the game starts through Steam, so Steam has to be running first
-    if (plat::kNeedSteamForPlay && !plat::SteamRunning()) { g_ui = U_PROBLEM; g_problem = "Steam is not running. Start Steam first (the Start Steam button), then press Play again."; return; }
+    if (plat::kNeedSteamForPlay && !plat::SteamRunning()) { Problem() = "Steam is not running. Start Steam first (the Start Steam button), then press Play again."; return; }
     plat::BeforePlay(g_gameDir, g_ourDir);
     switch (game::PrepareGameFolder(g_gameDir, g_ourDir, replaceForeign)) {
     case game::P_OK: break;
     case game::P_FOREIGN: g_ui = U_FOREIGN; return;
-    case game::P_NO_SOURCE: g_ui = U_PROBLEM; g_problem = "dinput8.dll is missing from the launcher's folder. Please reinstall Arcana Blood +R."; return;
-    case game::P_RUNNING: g_ui = U_PROBLEM; g_problem = "The game is already running. Close it first, then press Play again."; return;
-    default: g_ui = U_PROBLEM; g_problem = "Could not put the mod's dinput8.dll into the game folder. Is your antivirus blocking it? See launcher_log.txt."; return;
+    case game::P_NO_SOURCE: Problem() = "dinput8.dll is missing from the launcher's folder. Please reinstall Arcana Blood +R."; return;
+    case game::P_RUNNING: Problem() = "The game is already running. Close it first, then press Play again."; return;
+    default: Problem() = "Could not put the mod's dinput8.dll into the game folder. Is your antivirus blocking it? See launcher_log.txt."; return;
     }
     std::string why;
-    if (!plat::AfterPrepare(g_gameDir, why)) { g_ui = U_PROBLEM; g_problem = why; return; }
-    if (!plat::StartGame(g_gameDir, g_ourDir, why)) { g_ui = U_PROBLEM; g_problem = why; return; }
+    if (!plat::AfterPrepare(g_gameDir, why)) { Problem() = why; return; }
+    if (!plat::StartGame(g_gameDir, g_ourDir, why)) { Problem() = why; return; }
     g_ui = U_STARTING;
     g_startT = ImGui::GetTime();
 }
