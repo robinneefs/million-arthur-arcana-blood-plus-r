@@ -256,6 +256,58 @@ const char* SteamFriendName(uint64_t id) {
     return nm ? nm : "?";
 }
 
+// Build 135h: Steam Deck. ISteamUtils010 (newer than the game's SDK, but Steam and Proton's
+// lsteamclient serve it): 34 IsSteamRunningOnSteamDeck, 35 ShowFloatingGamepadTextInput,
+// 37 DismissFloatingGamepadTextInput (order checked against Proton's SteamUtils010 table).
+static void* g_utils10 = nullptr;
+static int g_deck = -1;            // -1 not asked yet
+static void* Utils10() {
+    if (g_utils10) return g_utils10;
+    static DWORD lastTry = 0;
+    if (!g_client || lastTry) return nullptr;   // asked once
+    lastTry = GetTickCount();
+    HMODULE api = GetModuleHandleW(L"steam_api.dll");
+    auto gp = api ? (GetH_t)GetProcAddress(api, "SteamAPI_GetHSteamPipe") : nullptr;
+    if (!gp) return nullptr;
+    typedef void*(TC * GetU_t)(void*, int, const char*);
+    void* u = Vf<GetU_t>(g_client, 9)(g_client, gp(), "SteamUtils010");
+    if (!VtOkOrLearn(u, 38, "SteamUtils010")) { Log("deck: SteamUtils010 not available"); return nullptr; }
+    g_utils10 = u;
+    return u;
+}
+bool OnSteamDeck() {
+    if (g_deck >= 0) return g_deck == 1;
+    static int force = -2;
+    if (force == -2) {   // [dev] steam_deck=1: act like a Deck (to try the Deck things on a PC)
+        wchar_t ini[MAX_PATH];
+        _snwprintf(ini, MAX_PATH, L"%lsrollback.ini", util::ModDir());
+        force = GetPrivateProfileIntW(L"dev", L"steam_deck", -1, ini);
+        if (force >= 0) Log("deck: [dev] steam_deck=%d", force);
+    }
+    if (force >= 0 && !g_client) { g_deck = force ? 1 : 0; return g_deck == 1; }
+    char err[120];
+    if (!g_client && !SteamOpen(err, sizeof err)) return false;   // ask again later
+    void* u = Utils10();
+    if (!u) { g_deck = force > 0 ? 1 : 0; return g_deck == 1; }
+    if (force >= 0) { g_deck = force ? 1 : 0; return g_deck == 1; }
+    typedef bool(TC * B_t)(void*);
+    g_deck = Vf<B_t>(u, 34)(u) ? 1 : 0;
+    Log("deck: running on a Steam Deck: %s", g_deck ? "yes" : "no");
+    return g_deck == 1;
+}
+void DeckKeyboard(bool show, int x, int y, int w, int h) {
+    void* u = Utils10();
+    if (!u) return;
+    if (show) {
+        typedef bool(TC * S_t)(void*, int, int, int, int, int);
+        bool ok = Vf<S_t>(u, 35)(u, 0, x, y, w, h);   // 0 = one line, Enter closes it
+        Log("deck: Steam keyboard %s", ok ? "shown" : "not shown");
+    } else {
+        typedef bool(TC * D_t)(void*);
+        Vf<D_t>(u, 37)(u);
+    }
+}
+
 static uint64_t g_allowPeer = 0;   // build 129: the only Steam user a P2P session is accepted from
 static bool g_guard = false;
 void SteamGuardOn(bool on) { g_guard = on; }

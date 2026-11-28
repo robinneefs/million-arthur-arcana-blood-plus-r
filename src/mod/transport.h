@@ -35,6 +35,8 @@ struct Friend { uint64_t id; char name[64]; bool inGame; };
 int SteamFriends(Friend* out, int max);
 const char* SteamFriendName(uint64_t id);
 const char* SteamMyName();            // build 104: own Steam name, "" without Steam
+bool OnSteamDeck();                   // build 135h: Steam says this is a Steam Deck
+void DeckKeyboard(bool show, int x, int y, int w, int h);   // Steam's floating keyboard over that text field (screen pixels)
 Transport* MakeSteam(uint64_t peer, char* err, int errLen);
 // Build 129 (security): the game accepts a Steam peer-to-peer session from anyone and reads
 // its own channel 0 with its old online code. With the guard on, only the player our session

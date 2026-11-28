@@ -14,6 +14,7 @@ static const char* const MM_TIMER_NAMES[4] = {"30", "60", "99", "NO LIMIT"};
 
 // ---- input for the room screens: keyboard, controllers (with repeat), not while typing ----
 struct MmNav { int dy = 0, dx = 0; bool a = false, b = false, x = false, y = false, lb = false, rb = false, start = false, back = false; };   // build 126: + Start / Back (View)   // build 102: + LB / RB (Page Up / Page Down)
+static char g_padLeftField = 0;   // build 135h: the controller button that just left a text field ('A' / 'B')
 static MmNav MmReadNav(bool typing) {
     MmNav n;
     ImGuiIO& io = ImGui::GetIO();
@@ -43,7 +44,7 @@ static MmNav MmReadNav(bool typing) {
 #ifndef UI_HARNESS
     uint32_t nb = U.capture.load() ? U.navBits : 0, fresh = nb & ~MM.prevNav;
     if (typing) {   // build 101: in a text field the controller only leaves it again (B or A)
-        if (fresh & (PB_A | PB_B)) { ImGui::ClearActiveID(); MM_SND |= 4; }
+        if (fresh & (PB_A | PB_B)) { ImGui::ClearActiveID(); MM_SND |= 4; g_padLeftField = (fresh & PB_A) ? 'A' : 'B'; }
         MM.prevNav = nb;
         return n;
     }
@@ -143,6 +144,14 @@ static bool MmTextField(const char* id, char* buf, int cap, float x0, float y0, 
     ImGui::PushItemWidth(CV(x1 - x0 - 12));
     if (focus) ImGui::SetKeyboardFocusHere(0);
     bool enter = ImGui::InputTextWithHint(id, hint, buf, cap, ImGuiInputTextFlags_EnterReturnsTrue);
+#ifndef UI_HARNESS
+    // build 135h: on a Steam Deck, Steam's keyboard comes up over the field by itself
+    if (ImGui::IsItemActivated() && net::OnSteamDeck()) {
+        ImVec2 a = CP(x0, y0), b = CP(x1, y1);
+        net::DeckKeyboard(true, (int)a.x, (int)a.y, (int)(b.x - a.x), (int)(b.y - a.y));
+    }
+    if (ImGui::IsItemDeactivated() && net::OnSteamDeck()) net::DeckKeyboard(false, 0, 0, 0, 0);
+#endif
     ImGui::PopItemWidth();
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor(5);
@@ -397,15 +406,28 @@ static void MmSearchFrame() {
         ImGuiIO& io = ImGui::GetIO();
         bool typing = io.WantTextInput;
         MmNav nav = MmReadNav(typing);
-        if ((nav.b && !typing) || (typing && ImGui::IsKeyPressed(io.KeyMap[ImGuiKey_Escape]))) { g_codeOpen = false; MM_SND |= 4; ImGui::SetWindowFocus(nullptr); }
+        if ((nav.b && !typing) || (typing && ImGui::IsKeyPressed(io.KeyMap[ImGuiKey_Escape]))) {
+            g_codeOpen = false; MM_SND |= 4; ImGui::SetWindowFocus(nullptr);
+#ifndef UI_HARNESS
+            if (typing && net::OnSteamDeck()) net::DeckKeyboard(false, 0, 0, 0, 0);
+#endif
+        }
         ImDrawList* dl = MmPageBegin("##search", T.tm, T.pulse);
         MmPageTitle(dl, "MAIN MENU", "JOIN WITH CODE", 1);
         float x0 = 660, x1 = 1260, y0 = 380, y1 = 640;
         MmSection(dl, x0, y0, x1, y1, "ROOM CODE", 1);
         MmText(dl, g_fUi, 24, 960, y0 + 60, MmC(P.dim), "Type the code the host shares (6 letters and numbers).", 1);
+        char padLeft = g_padLeftField;
+        g_padLeftField = 0;
         bool enter = MmTextField("##code", g_codeIn, 8, 760, y0 + 100, 1160, y0 + 160, "ABC123", g_codeFocus);
         g_codeFocus = false;
-        MmText(dl, g_fUi, 22, 960, y0 + 210, MmC(P.faint), "Enter joins  -  Esc closes", 1);
+        // build 135h: with a controller, A joins once the code is typed (in the field or after
+        // leaving it); A with no code yet goes back into the field
+        if (padLeft == 'A' || (!typing && nav.a)) {
+            if (strlen(g_codeIn) >= 4) enter = true;
+            else if (!typing) g_codeFocus = true;
+        }
+        MmText(dl, g_fUi, 22, 960, y0 + 210, MmC(P.faint), "Enter or A joins  -  Esc or B closes", 1);
         if (enter && strlen(g_codeIn) >= 4) {
             net::RoomJoinCode(g_codeIn);
             g_codeIn[0] = 0; g_codeOpen = false; MM_SND |= 2;
@@ -420,7 +442,7 @@ static void MmSearchFrame() {
     if (g_rv.searchSeq != g_srSeq) { g_srSeq = g_rv.searchSeq; if (g_srSel >= n) g_srSel = n ? n - 1 : 0; }
     if (nav.dy && n) { g_srSel = (g_srSel + nav.dy + n) % n; MM_SND |= 1; }
     if (nav.y) { net::RoomSearch(); g_srLast = T.now; MM_SND |= 1; }
-    if (nav.x) { g_codeOpen = true; g_codeFocus = true; g_codeIn[0] = 0; MM_SND |= 2; return; }
+    if (nav.x) { g_codeOpen = true; g_codeFocus = true; g_codeIn[0] = 0; g_padLeftField = 0; MM_SND |= 2; return; }
     if (nav.b) { MM_SND |= 4; MmGoMenu(); return; }
     int join = -1;
     if (nav.a && n) join = g_srSel;
