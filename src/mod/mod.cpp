@@ -5495,6 +5495,45 @@ static LONG WINAPI CrashReportFilter(EXCEPTION_POINTERS* e) {
     return g_prevCrashFilter ? g_prevCrashFilter(e) : EXCEPTION_CONTINUE_SEARCH;
 }
 
+// Build 130 (Linux black screen, test 129 under Proton): copy a paused thread's registers and the top
+// of its stack, then let it run again at once. Nothing that may need a lock (DLL loader, heap, log
+// file, module names) runs while it is paused: under Wine the game thread was paused while it held
+// the DLL loader lock, and our module-name lookup then waited for it forever.
+struct ThreadSnap { uint32_t eip = 0, esp = 0; int words = 0; uint32_t stack[2048]; };
+static bool SnapThread(DWORD tid, ThreadSnap& s, int maxWords) {
+    if (maxWords > 2048) maxWords = 2048;
+    HANDLE th = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, tid);
+    if (!th) return false;
+    bool ok = false;
+    s.words = 0;
+    if (SuspendThread(th) != (DWORD)-1) {
+        CONTEXT c{};
+        c.ContextFlags = CONTEXT_CONTROL;
+        if (GetThreadContext(th, &c)) {
+            ok = true;
+            s.eip = c.Eip;
+            s.esp = c.Esp;
+            uint32_t p = c.Esp;
+            while (s.words < maxWords) {            // page by page, so the end of the stack only stops the copy
+                uint32_t pageEnd = (p | 0xFFF) + 1;
+                int n = (int)((pageEnd - p) / 4);
+                if (n > maxWords - s.words) n = maxWords - s.words;
+                if (n <= 0 || !ReadProcessMemory(GetCurrentProcess(), (void*)p, s.stack + s.words, n * 4, nullptr)) break;
+                s.words += n;
+                p += n * 4;
+            }
+        }
+        ResumeThread(th);
+    }
+    CloseHandle(th);
+    return ok;
+}
+static bool InModule(uint32_t v) {
+    HMODULE m = nullptr;
+    return v > 0x10000 && GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                             (LPCWSTR)v, &m) && m;
+}
+
 static DWORD WINAPI WatchdogThread(LPVOID) {
     uint32_t last = 0, still = 0;
     bool reported = false;
@@ -5509,37 +5548,24 @@ static DWORD WINAPI WatchdogThread(LPVOID) {
         if (++still < 6 || reported) continue;
         reported = true;
         Log("FREEZE: game logic has not advanced for 3 s (mode %d, sync test step %d, frame %u)", (int)g_mode, g_stage, g_frame);
-        HANDLE th = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, g_gameTid);
-        if (!th) { Log("  could not open game thread"); continue; }
-        SuspendThread(th);
-        CONTEXT c{};
-        c.ContextFlags = CONTEXT_FULL;
-        if (GetThreadContext(th, &c)) {
-            char where[160];
-            DescribeAddr(c.Eip, where, sizeof where);
-            Log("  game thread at %s esp=%08lX", where, c.Esp);
-            uint32_t* sp = reinterpret_cast<uint32_t*>(c.Esp);
-            int n = 0;
-            for (int i = 0; i < 1024 && n < 24; i++) {
-                uint32_t v;
-                if (!ReadProcessMemory(GetCurrentProcess(), sp + i, &v, 4, nullptr)) break;
-                HMODULE m = nullptr;
-                if (v > 0x10000 && GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                                                      (LPCWSTR)v, &m) && m) {
-                    DescribeAddr(v, where, sizeof where);
-                    Log("    stack+%03X %s", i * 4, where);
-                    n++;
-                }
-            }
+        static ThreadSnap snap;                  // only this thread uses it
+        if (!SnapThread(g_gameTid, snap, 1024)) { Log("  could not look at the game thread"); continue; }
+        char where[160];
+        DescribeAddr(snap.eip, where, sizeof where);
+        Log("  game thread at %s esp=%08X", where, snap.esp);
+        for (int i = 0, n = 0; i < snap.words && n < 24; i++) {
+            if (!InModule(snap.stack[i])) continue;
+            DescribeAddr(snap.stack[i], where, sizeof where);
+            Log("    stack+%03X %s", i * 4, where);
+            n++;
         }
-        ResumeThread(th);
-        CloseHandle(th);
     }
 }
 
 // Build 88: start-up sampler. Test 81a on, the game took 11-16 s (was 1.4 s) from our hooks
 // to its renderer. Every second until the renderer exists (at most 40 s), note where the
 // game's first thread is, so the log shows what the start-up waits on.
+// Build 130: only with [dev] tools=1, and the game thread is no longer paused while we log.
 static DWORD WINAPI BootSampleThread(LPVOID) {
     DWORD pid = GetCurrentProcessId(), tid = 0;
     ULONGLONG best = ~0ull;
@@ -5561,35 +5587,21 @@ static DWORD WINAPI BootSampleThread(LPVOID) {
     }
     if (!tid) { Log("boot timer: could not find the game's first thread"); return 0; }
     double t0 = NowMs();
+    static ThreadSnap ts;                        // only this thread uses it
     for (int s = 1; s <= 40; s++) {
         Sleep(1000);
         if (g_dev) { Log("boot timer: renderer ready after %.1f s", (NowMs() - t0) / 1000.0); return 0; }
-        HANDLE th = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, tid);
-        if (!th) { Log("boot timer: game thread gone"); return 0; }
-        char line[700]; int n = 0;
-        if (SuspendThread(th) != (DWORD)-1) {
-            CONTEXT c{}; c.ContextFlags = CONTEXT_FULL;
-            if (GetThreadContext(th, &c)) {
-                char where[160];
-                DescribeAddr(c.Eip, where, sizeof where);
-                n = snprintf(line, sizeof line, "boot timer: %d s, game thread at %s |", s, where);
-                uint32_t* sp = reinterpret_cast<uint32_t*>(c.Esp);
-                int m = 0;
-                for (int i = 0; i < 2048 && m < 6 && n < (int)sizeof line - 60; i++) {
-                    uint32_t v;
-                    if (!ReadProcessMemory(GetCurrentProcess(), sp + i, &v, 4, nullptr)) break;
-                    HMODULE mod = nullptr;
-                    if (v > 0x10000 && GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)v, &mod) && mod) {
-                        DescribeAddr(v, where, sizeof where);
-                        n += snprintf(line + n, sizeof line - n, " %s", where);
-                        m++;
-                    }
-                }
-            }
-            ResumeThread(th);
+        if (!SnapThread(tid, ts, 2048)) { Log("boot timer: game thread gone"); return 0; }
+        char line[700], where[160];
+        DescribeAddr(ts.eip, where, sizeof where);
+        int n = snprintf(line, sizeof line, "boot timer: %d s, game thread at %s |", s, where);
+        for (int i = 0, m = 0; i < ts.words && m < 6 && n < (int)sizeof line - 60; i++) {
+            if (!InModule(ts.stack[i])) continue;
+            DescribeAddr(ts.stack[i], where, sizeof where);
+            n += snprintf(line + n, sizeof line - n, " %s", where);
+            m++;
         }
-        CloseHandle(th);
-        if (n) Log("%s", line);
+        Log("%s", line);
     }
     return 0;
 }
@@ -5792,7 +5804,7 @@ static DWORD WINAPI StartThread(LPVOID) {
         upd::Start();                // build 119: ask GitHub for a newer version (main menu shows it)
         CreateThread(nullptr, 0, TitleThread, nullptr, 0, nullptr);
         CreateThread(nullptr, 0, WatchdogThread, nullptr, 0, nullptr);
-        CreateThread(nullptr, 0, BootSampleThread, nullptr, 0, nullptr);   // build 88
+        if (g_cfg.devTools) CreateThread(nullptr, 0, BootSampleThread, nullptr, 0, nullptr);   // build 88; build 130: dev only
     }
     return 0;
 }
