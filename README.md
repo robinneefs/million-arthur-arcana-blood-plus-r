@@ -104,17 +104,22 @@ Press **Play**. The launcher finds the game through Steam, makes sure its small 
 
 ### 🐧 Linux and Steam Deck
 
-The game runs on Linux through Steam's Proton, and so does the mod. There is a Linux launcher that works like the Windows one: one file, no install, no Steam launch options and no scripts.
+The game runs on Linux through Steam's Proton, and so does the mod. The Linux launcher works like the Windows one: one file, no install, no Steam launch options and no scripts. Follow these steps in order.
 
-1. Download `ArcanaBlood-PlusR-x86_64.AppImage` from the [**Releases page**](../../releases/latest).
-2. Allow it to run: right click › Properties › *Allow executing file as program*, or `chmod +x ArcanaBlood-PlusR-x86_64.AppImage` in a terminal.
-3. **Use Proton 9.0 for the game:** in Steam, open the game's *Properties › Compatibility*, tick *Force the use of a specific Steam Play compatibility tool* and pick **Proton 9.0**. With Proton Experimental the game's memory grows in every fight (with or without the mod) until the game stutters, flickers and crashes; with Proton 9.0 it stays flat.
-4. If you have never started the game on this PC, start it once from Steam first and close it again, so Proton can set it up.
-5. Start the AppImage. **Steam has to be running**; if it isn't, the launcher shows a **Start Steam** button. Then press **Play**.
+1. **Install Steam and the game.** Install the Steam version of Million Arthur: Arcana Blood, and make sure Steam Play is on (*Steam › Settings › Compatibility › Enable Steam Play for all other titles*).
+2. **Force Proton 9.0.** In Steam, right click the game › *Properties › Compatibility*, tick *Force the use of a specific Steam Play compatibility tool* and pick **Proton 9.0**. Leave *Properties › General › Launch options* **empty**. With newer Proton versions (Proton Experimental, for example) the game's memory grows in every fight, with or without the mod, until it stutters, flickers and crashes; with Proton 9.0 it stays flat.
+3. **Start the game once from Steam.** Press Play in Steam, wait for the game's title screen, then close it. This lets Proton set the game up.
+4. **Download the launcher.** Get `ArcanaBlood-PlusR-x86_64.AppImage` from the [**Releases page**](../../releases/latest) and make it executable: right click › Properties › *Allow executing file as program*, or `chmod +x ArcanaBlood-PlusR-x86_64.AppImage` in a terminal.
+5. **Play from the launcher.** Start the AppImage and press **Play**. Steam has to be running; if it isn't, the launcher shows a **Start Steam** button. From now on, always start the game from the launcher: started from Steam directly, it is the plain game.
 
-On Play, the launcher puts its small `dinput8.dll` into the game's folder, tells Proton to use it for this game (one Wine setting for the game only, saved once), and asks Steam to start the game with the mod. Started from Steam directly, the game is the plain game. Updates work as on Windows: the launcher replaces its own AppImage file and keeps its name. The mod's settings, My setup and logs are in `~/.local/share/ArcanaPlusR/`.
+On Play, the launcher puts its small `dinput8.dll` into the game's folder, tells Proton to use it for this game (one Wine setting for the game only, saved once), and asks Steam to start the game with the mod. Updates work as on Windows: the launcher replaces its own AppImage file and keeps its name. The mod's settings, My setup and logs are in `~/.local/share/ArcanaPlusR/`.
 
 **Steam Deck:** in Desktop mode, do the steps above, then add the AppImage to Steam (*Games › Add a Non-Steam Game to My Library*), so it shows up in Game Mode too.
+
+**Logs on Linux:** **Pack logs** (Help › Report a problem) runs inside the game, so its zip lands on the Desktop of the game's Proton prefix, not on your Linux desktop: `steamapps/compatdata/989550/pfx/drive_c/users/steamuser/Desktop/` in the Steam library that has the game (usually `~/.local/share/Steam/`). When a Wine window asks where to save or open a file, its `/` drive is your real Linux file system, so you can pick `/home/<your user>/Downloads` and find the file there.
+
+> [!WARNING]
+> **Older NVIDIA graphics cards may have problems.** This is a limitation of the game on Linux (Proton and the NVIDIA driver), not of the mod: it happens without the mod too. On a laptop with a GTX-era NVIDIA card the game only started with `PROTON_USE_WINED3D=1` in its launch options, and even then it ran out of memory (the game is a 32-bit program) in long sessions. On an RTX 4070 Ti with Proton 9.0 and no launch options, an hour of online play went without a single problem. If you have an older NVIDIA card, see the troubleshooting table below.
 
 To remove it: delete the AppImage, the folder `~/.local/share/ArcanaPlusR/`, and `dinput8.dll` from the game's folder.
 
@@ -147,15 +152,16 @@ Both players need the same version of the mod; if they don't, the message tells 
 | The room list is empty | Only rooms of the same mod version are shown. Create a room, or ask your friend for an invite or the room code. |
 | "That room uses a newer/older version" | Whoever has the older version: close the game and start the launcher; it offers the update. |
 | Choppy online play | Raise the input delay in Settings › Online by 1. A wired connection helps more than anything. |
-| Linux: black screen or freeze at start, on a laptop with an NVIDIA card | A Proton problem with the game itself (it happens without the mod too). In Steam, open the game's *Properties › General › Launch options* and enter `PROTON_USE_WINED3D=1 __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia %command%` |
+| Linux: anything goes wrong with the game | **Check Proton 9.0 first.** In Steam, the game's *Properties › Compatibility* must force **Proton 9.0**, and *Properties › General › Launch options* should be empty. Most Linux problems with the game come from another Proton version. |
+| Linux: black screen or freeze at start, on a laptop with an older NVIDIA card | A Proton and driver problem with the game itself (it happens without the mod too). In Steam, open the game's *Properties › General › Launch options* and enter `PROTON_USE_WINED3D=1 __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia %command%`. On these cards the game can still run out of memory in long sessions; restarting it between sessions helps. |
 | Linux: the game stutters, menus flicker or it crashes after a few fights | A problem of newer Proton versions with the game (it happens without the mod too): its memory grows in every fight until it runs out. Set the game to **Proton 9.0** in its *Properties › Compatibility*. |
 | Linux: "Start the game once from Steam first" | Proton has not set the game up yet. Start it once from Steam, close it, then press Play. |
 | Linux: "The game is still closing" or "already running" right after quitting | Proton needs a few seconds to close the game completely. Wait a moment and press Play again. |
-| Something else | See [Reporting a problem](#-reporting-a-problem). The launcher writes `launcher_log.txt`, the mod `rollback_log.txt`, both next to the launcher (on Linux in `~/.local/share/ArcanaPlusR/`). |
+| Something else | See [Reporting a problem](#-reporting-a-problem). The launcher writes `launcher_log.txt`, the mod `rollback_log.txt`, both next to the launcher (on Linux in `~/.local/share/ArcanaPlusR/`; the Pack logs zip is in the Proton prefix, see [Logs on Linux](#-linux-and-steam-deck)). |
 
 ## 🐞 Reporting a problem
 
-1. In the game: **Help › Report a problem › Pack logs**. This puts the logs in one zip on your Desktop, with Steam IDs, names and your PC name hidden. Nothing is sent by itself.
+1. In the game: **Help › Report a problem › Pack logs**. This puts the logs in one zip on your Desktop, with Steam IDs, names and your PC name hidden. Nothing is sent by itself. On Linux the zip is on the Desktop of the game's Proton prefix (see *Logs on Linux* under [Linux and Steam Deck](#-linux-and-steam-deck)).
 2. [Open an issue](../../issues/new) on this repository, say what happened and when, and attach the zip. After a crash or an error message, add a screenshot too.
 
 ## 🔧 Building from source

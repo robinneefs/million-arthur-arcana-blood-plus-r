@@ -315,12 +315,20 @@ dialog button { position: absolute; top: 10px; right: 10px; font: .7rem/1 var(--
   <p class="note">Press <strong>Play</strong> in the launcher: it finds the game through Steam, puts one small file (<code>dinput8.dll</code>) in the game's folder and starts the game with the mod. Started from Steam directly, the game stays the plain game. The first time, Windows may show "Windows protected your PC" because the files are not code-signed: click <strong>More info › Run anyway</strong>. If your antivirus removes a file of the mod, restore it and allow the mod's folder: it is a false alarm. Updates are installed by the launcher itself, and your settings and setup are kept.</p>
   <div class="box" id="linux" style="margin-top:34px"><span class="label">Linux and Steam Deck · AppImage</span>
     <ol class="steps">
-      <li><span>Download <a data-dl="appimage" href="https://github.com/robinneefs/million-arthur-arcana-blood-plus-r/releases/latest"><code>ArcanaBlood-PlusR-x86_64.AppImage</code></a> and allow it to run (right click › Properties › <em>Allow executing file as program</em>, or <code>chmod +x</code>).</span></li>
-      <li><span>Use <strong>Proton 9.0</strong> for the game: in Steam, <em>Properties › Compatibility</em>, force a specific compatibility tool and pick Proton 9.0. With Proton Experimental the game's memory grows in every fight, with or without the mod, until it crashes.</span></li>
-      <li><span>Never started the game on this PC? Start it once from Steam and close it, so Proton can set it up.</span></li>
-      <li><span>Start the AppImage with Steam running and press <strong>Play</strong>. No launch options, no scripts.</span></li>
+      <li><span><strong>Install Steam and the game.</strong> Install the Steam version of the game and make sure Steam Play is on (<em>Steam › Settings › Compatibility</em>).</span></li>
+      <li><span><strong>Force Proton 9.0.</strong> Right click the game in Steam › <em>Properties › Compatibility</em>, force a specific compatibility tool and pick <strong>Proton 9.0</strong>. Leave the launch options <strong>empty</strong>. With newer Proton versions the game's memory grows in every fight, with or without the mod, until it crashes.</span></li>
+      <li><span><strong>Start the game once from Steam.</strong> Wait for the title screen, then close it, so Proton can set it up.</span></li>
+      <li><span><strong>Download the launcher.</strong> Get <a data-dl="appimage" href="https://github.com/robinneefs/million-arthur-arcana-blood-plus-r/releases/latest"><code>ArcanaBlood-PlusR-x86_64.AppImage</code></a> and make it executable (right click › Properties › <em>Allow executing file as program</em>, or <code>chmod +x</code>).</span></li>
+      <li><span><strong>Play from the launcher.</strong> Start the AppImage with Steam running and press <strong>Play</strong>. Always start the game this way; from Steam directly it is the plain game.</span></li>
     </ol>
-    <p class="after">Steam Deck: in Desktop mode, add the AppImage to Steam as a non-Steam game so it shows up in Game Mode. Settings and logs are in <code>~/.local/share/ArcanaPlusR/</code>. A black screen at start on a laptop with an NVIDIA card is a Proton problem with the game itself: set the game's launch options in Steam to <code>PROTON_USE_WINED3D=1 __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia %command%</code>.</p>
+    <p class="after">Steam Deck: in Desktop mode, add the AppImage to Steam as a non-Steam game so it shows up in Game Mode. Settings and launcher logs are in <code>~/.local/share/ArcanaPlusR/</code>. The <strong>Pack logs</strong> zip lands on the Desktop of the game's Proton prefix: <code>steamapps/compatdata/989550/pfx/drive_c/users/steamuser/Desktop/</code> in your Steam library. When a Wine window asks where to save, its <code>/</code> drive is your real Linux file system, so you can pick <code>/home/&lt;your user&gt;/Downloads</code>.</p>
+  </div>
+  <div class="box notice" style="margin-top:22px">
+    <span class="mark" aria-hidden="true">!</span>
+    <div>
+      <p><strong>Older NVIDIA graphics cards may have problems on Linux.</strong></p>
+      <p>This is a limitation of the game on Linux (Proton and the NVIDIA driver), not of the mod, and it happens without the mod too. A laptop with a GTX-era card only started the game with <code>PROTON_USE_WINED3D=1 __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia %command%</code> as launch options, and still ran out of memory in long sessions (the game is 32-bit). An RTX 4070 Ti on Proton 9.0 with no launch options played online for an hour without a single problem. Whatever goes wrong on Linux, <strong>check Proton 9.0 first</strong>.</p>
+    </div>
   </div>
 </section>
 
@@ -344,6 +352,7 @@ dialog button { position: absolute; top: 10px; right: 10px; font: .7rem/1 var(--
         <li><strong>The game starts without the mod:</strong> start it from the launcher (Play), not from Steam.</li>
         <li><strong>Empty room list:</strong> only rooms of the same mod version show up. Create a room, or ask your friend for an invite or the code.</li>
         <li><strong>Choppy online play:</strong> raise the input delay in Settings › Online by 1. A wired connection helps most.</li>
+        <li><strong>Linux, anything:</strong> check Proton 9.0 first. The game must be forced to Proton 9.0 in <em>Properties › Compatibility</em>, with empty launch options.</li>
       </ul>
     </div>
     <div>
