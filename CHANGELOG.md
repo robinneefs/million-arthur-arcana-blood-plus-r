@@ -3,17 +3,25 @@
 Versions follow major.minor.patch: the middle number goes up for new features, the last one for fixes.
 "build" is the internal test build number (also in `src/mod/version.h`).
 
-## 0.2.2 beta (not released yet; builds 122-145)
+## 0.2.2 beta (build 148, 2026-11-29)
 
 Linux and Steam Deck support with its own launcher, and a fix for the game closing mid-match on some Windows PCs.
 
 **Linux and Steam Deck**
 - New Linux launcher, one AppImage file: it works like the Windows launcher (same screens, update check and one-click updates). Play puts the mod's `dinput8.dll` into the game's folder, saves one Wine setting for the game so Proton uses it, and starts the game through Steam with the mod. No Steam launch options or scripts. Started from Steam directly, the game stays the plain game.
 - Steam has to be running on Linux; the launcher offers a Start Steam button when it isn't.
+- Use Proton 9.0 for the game: with newer Proton versions its memory grows in every fight (also without the mod) until it crashes. The README and the site have a step-by-step Linux guide.
+- On a Steam Deck, Steam's on-screen keyboard opens over a text field when you select it.
+- The Linux launcher's window has the same icon as the Windows launcher.
 - Online play works under Proton (the mod now finds Steam through Proton's bridge).
 - The mod no longer logs while the game is paused, which could freeze the game on a black screen under Proton.
 - Quit on the main menu ends the game at once, so the game's own shutdown can no longer crash on exit (Proton, and issue #11 on Windows).
 - The main menu shows the F1 / Back + Start "Normal game" hint; it works on a main menu only, and the normal game stays chosen when the game returns to its title screen. Holding Shift at start no longer skips the mod (F1 does the job).
+
+**Menus**
+- My setup always opens on its summary. B in a step goes back to the summary, B on the summary goes back to where you opened it from (the room or the main menu).
+- Character names that don't fit get smaller first, then are shortened, on the main menu card and in the room's My match settings panel. That panel is now drawn on top of the room's dimming.
+- Join with code: A on a controller joins once the code is typed.
 
 **Fixes**
 - Windows could close the game mid-match (error C0020043) because of read-only memory from a test feature (the big-block watch); it is now off by default. Crashes Windows ends the game for now write a crash report, and memory use is logged at start, after every match and at a crash.
